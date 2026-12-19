@@ -233,7 +233,7 @@ for(const button of $('presets').children){
   const i=Number(button.dataset.index)
   const preset = Object.entries(rules[i]).map(([key,value])=>[Number(key),value])
   const conditions = shared.concat(preset)
-  const count = scoped.filter(row=>(i!==4 || saved.has(row[0])) && assess(row,conditions,i===2||i===3)==='pass').length
+  const count = scoped.filter(row=>{if(i===4 && !saved.has(row[0]))return false; const v=assess(row,conditions,i===2||i===3); return i===6 ? v==='unknown' : v==='pass'}).length
   button.innerHTML=strategies[i]+'<span>'+count.toLocaleString()+'</span>'
   button.setAttribute('aria-pressed',active===i)
 }
