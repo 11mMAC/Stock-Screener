@@ -1,0 +1,52 @@
+"""Run with python3 financials_server.py. Set SEC_USER_AGENT privately."""
+import json
+import os
+import re
+import time
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+
+ORIGIN = os.getenv("SCREENER_ORIGIN", "https://11mmac.github.io")
+
+@lru_cache(maxsize=128)
+def sec_json(url, day):
+    request = Request(url, headers={"User-Agent": os.environ["SEC_USER_AGENT"]})
+    with urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+def statements(ticker):
+    day = int(time.time() // 86400)
+    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
+    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    if cik is None:
+        raise LookupError
+    facts = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", day)
+    return facts.get("facts", {}).get("us-gaap", {})
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        route = urlsplit(self.path)
+        if route.path != "/api/financials":
+            return self.send_error(404)
+        ticker = parse_qs(route.query).get("ticker", [""])[0]
+        if self.headers.get("Origin") != ORIGIN or not re.fullmatch(r"[A-Z0-9.-]{1,16}", ticker):
+            return self.send_error(403)
+        try:
+            status, data = 200, {"statements": statements(ticker)}
+        except LookupError:
+            status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
+        except (OSError, ValueError, KeyError):
+            status, data = 503, {"error": "SEC data is temporarily unavailable."}
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Access-Control-Allow-Origin", ORIGIN)
+        self.send_header("Vary", "Origin")
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+if __name__ == "__main__":
+    HTTPServer(("0.0.0.0", int(os.getenv("PORT", "8000"))), Handler).serve_forever()
