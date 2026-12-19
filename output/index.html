@@ -192,7 +192,7 @@ active=i;strictPE=[2,3].includes(i)
 for(let [k] of filters)if(k!==5&&k!==15&&k<16)$('f'+k).value=rules[i][k]??''
 order=[5,7,8,4,5,7,5][i];dir=i===1?1:-1
 render()}
-[1,2,3,5,6,0,4].forEach(i=>{let s=strategies[i];let b=document.createElement('button');b.dataset.index=i;b.textContent=s;b.onclick=()=>choose(i);$('presets').append(b)})
+[1,2,3,5,6,4].forEach(i=>{let s=strategies[i];let b=document.createElement('button');b.dataset.index=i;b.textContent=s;b.onclick=()=>choose(i);$('presets').append(b)})
 $('reset').onclick=()=>{for(const [id] of classificationFields)$(id).value=''
 for(const k of [16,17,19,23])$('f'+k).value=''
 $('changeView').value='all';setSize(3);$('market').value='all';$('sector').value=$('q').value='';choose(0)}
