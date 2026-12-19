@@ -315,39 +315,3 @@ async function check(){
 check();setInterval(check,300000)
 }
 </script></html>
-+row[3])+' · Cap '+(row[5]==null?'—':row[5].toFixed(2)+'B')+' · P/E '+(row[6]==null?'—':row[6]);$('deepText').value=n.thesis||'';$('deepBuy').value=n.buy||'';$('deepSell').value=n.sell||'';modal.dataset.ticker=row[0];modal.showModal();return}if(e.target.tagName!=='BUTTON')return;let t=list[e.target.dataset.row][0];saved.has(t)?saved.delete(t):saved.add(t);try{localStorage.ledgerStars=JSON.stringify([...saved])}catch{}let sc=document.querySelector('.scroll'),y=sc.scrollTop;render(true);sc.scrollTop=y}
-$('head').onclick=e=>{let k=Number(e.target.dataset.i);if(!keys.includes(k))return;dir=k===order?-dir:k<3?1:-1;order=k;render()}
-$('head').onkeydown=e=>{if(e.key==='Enter')e.target.click()}
-$('export').onclick=()=>{let csv=[['Ticker','Company','Country','Price USD','Yield %','Cap $B','P/E','P/B','Operating margin %','Revenue $B','Exchange','Indexes','ETF','Security type','Avg daily dollar volume (3 sessions, USD millions)','Debt/EBITDA','Interest coverage','Dividend payout %','Payout basis','Coverage FY end','Volatility (1M) %','Change','Retrieved'],...list.map(r=>[...r.slice(0,22),r[23],changes.get(r[0])||'',date])].map(r=>r.map(v=>'"'+(typeof v==='string'&&/^[=+@-]/.test(v)?"'":"")+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='screen.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-$('more').onclick=()=>{limit+=100;render(true)};
-try{
-let screen=JSON.parse(localStorage.exchangeScreenV2)
-includeOtc = screen.includeOtc === true
-includeEtfs = screen.includeEtfs === true
-for (const [key, value] of screen.values) {
-  if (key === 'market' && value === 'combined') {
-    $('market').value = 'all'
-  } else if (key === 'market' && value === 'total') {
-    $('market').value = 'all'
-    includeEtfs = true
-  } else if ($(key)) {
-    $(key).value = value
-  }
-}
-strictPE=screen.strictPE;active=screen.active;order=keys.includes(screen.order)?screen.order:5;dir=keys.includes(screen.order)?screen.dir:-1
-render()
-}catch{setSize(3);choose(0)}
-if(location.protocol.startsWith('http')){
-let original
-async function check(){
- try{
- let response=await fetch(location.pathname,{method:'HEAD',cache:'no-store'})
- if(!response.ok)return
- let stamp=response.headers.get('Last-Modified')
- if(original&&stamp!==original)location.reload()
- original=stamp
- }catch{}
-}
-check();setInterval(check,300000)
-}
-</script></html>
