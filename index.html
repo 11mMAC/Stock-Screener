@@ -175,8 +175,8 @@ bands.forEach(([name,range],i)=>{
  b.onclick=()=>{setSize(i);render()}
  $('sizes').append(b)
 })
-const strategies=['No strategy','Value','Quality','Income','☆ Watchlist','All three']
-const rules=[{},{6:15,7:1.5},{8:20,6:25},{4:3,14:8,6:20},{},{6:15,7:1.5,8:20,4:3,14:8}]
+const strategies=['No strategy','Value','Quality','Income','☆ Watchlist','All three','Potential']
+const rules=[{},{6:15,7:1.5},{8:20,6:25},{4:3,14:8,6:20},{},{6:15,7:1.5,8:20,4:3,14:8},{}]
 let strictPE=false
 function passes(r,k,v,strict=strictPE){
  if(v==='')return true
@@ -190,9 +190,9 @@ function passes(r,k,v,strict=strictPE){
 function choose(i){
 active=i;strictPE=[2,3].includes(i)
 for(let [k] of filters)if(k!==5&&k!==15&&k<16)$('f'+k).value=rules[i][k]??''
-order=[5,7,8,4,5,7][i];dir=i===1?1:-1
+order=[5,7,8,4,5,7,5][i];dir=i===1?1:-1
 render()}
-[1,2,3,5,0,4].forEach(i=>{let s=strategies[i];let b=document.createElement('button');b.dataset.index=i;b.textContent=s;b.onclick=()=>choose(i);$('presets').append(b)})
+[1,2,3,5,6,0,4].forEach(i=>{let s=strategies[i];let b=document.createElement('button');b.dataset.index=i;b.textContent=s;b.onclick=()=>choose(i);$('presets').append(b)})
 $('reset').onclick=()=>{for(const [id] of classificationFields)$(id).value=''
 for(const k of [16,17,19,23])$('f'+k).value=''
 $('changeView').value='all';setSize(3);$('market').value='all';$('sector').value=$('q').value='';choose(0)}
@@ -252,8 +252,10 @@ list = []
 for(const row of scoped){
   if(active===4 && !saved.has(row[0]))continue
   const verdict=assess(row,criteria,strictPE)
+  const available=criteria.filter(([key])=>row[key===15?5:key] != null).length
+  const potential=verdict==='unknown' && available>=Math.max(2,Math.ceil(criteria.length/2))
   totals[verdict]++
-  if(verdict!=='pass')continue
+  if(active===6 ? !potential : verdict!=='pass')continue
   let change=''
   if(previousDate){
     const old=previousBySymbol.get(row[10]+'|'+row[0])
