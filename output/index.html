@@ -134,7 +134,7 @@ function updateMarketControls() {
   $('sub').textContent = 'NYSE ' + exchangeCount('NYSE') + '  /  Nasdaq ' + exchangeCount('NASDAQ') + ((includeOtc || otcOnly) ? '  /  OTC ' + exchangeCount('OTC') : '') + '  /  USD'
 }
 const cols=['Company','Price','Volatility (1M) %','Cap $B','P/E','P/B','Yield %','Op. margin %','Revenue $B','Security type','Avg $ volume (3 days, $M)','Debt/EBITDA','Payout %','Payout basis'], keys=[0,3,23,5,6,7,4,8,9,13,16,17,19,20]
-const filters=[[5,'Min market cap ($B)'],[15,'Market cap below ($B)'],[6,'Max P/E'],[7,'Max P/B'],[4,'Min yield (%)'],[14,'Max yield (%)'],[8,'Operating margin above (%)'],[9,'Min revenue ($B)'],[16,'Min avg daily dollar volume ($M)'],[17,'Max debt/EBITDA'],[19,'Max dividend payout (%)'],[23,'Max volatility (1M, %)']]
+const filters=[[5,'Min market cap ($B)'],[15,'Market cap below ($B)'],[6,'Max P/E'],[7,'Max P/B'],[4,'Min yield (%)'],[14,'Max yield (%)'],[8,'Operating margin above (%)'],[9,'Min revenue ($B)'],[16,'Min avg daily dollar volume ($M)'],[17,'Max debt/EBITDA'],[19,'Max dividend payout (%)']]
 for(const [k,name] of filters)$('fields').insertAdjacentHTML('beforeend','<label>'+name+'<input id=f'+k+' type=number step=any placeholder="Any"></label>')
 for(let s of [...new Set(data.map(r=>r[2]))].sort())$('sector').add(new Option(s,s))
 const classificationFields = [['securityType',13],['businessSector',14],['industry',15]]

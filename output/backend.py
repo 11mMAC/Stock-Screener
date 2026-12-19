@@ -21,7 +21,11 @@ SYMBOLS = ["NASDAQ:AAPL", "NASDAQ:MSFT", "NASDAQ:NVDA", "NASDAQ:GOOGL", "NASDAQ:
            "NYSE:O", "NYSE:KO", "NYSE:WMT", "NYSE:DIS", "NYSE:BA", "NYSE:GM",
            "NYSE:TM", "NASDAQ:BABA", "NYSE:SHOP", "OTC:WOPEF"]
 FIELDS = ["name", "close", "market_cap_basic", "price_earnings_ttm", "sector",
-          "industry", "average_volume_30d_calc", "Volatility.M"]
+          "industry", "average_volume_30d_calc", "Volatility.M",
+          "price_book_fq", "dividends_yield", "operating_margin_ttm",
+          "free_cash_flow_ttm", "cash_f_operating_activities_ttm",
+          "total_cash_dividends_paid_ttm", "dividend_payout_ratio_ttm",
+          "total_debt_to_ebitda_fq"]
 EASTERN = ZoneInfo("America/New_York")
 
 
