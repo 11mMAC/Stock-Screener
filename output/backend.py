@@ -7,6 +7,11 @@ import json
 import os
 import sqlite3
 import threading
+from urllib.parse import urlparse, parse_qs
+try:
+    from sec_financials import statements
+except Exception:
+    statements = None
 import time
 from datetime import datetime, time as clock_time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,7 +89,18 @@ def scheduler():
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/api/health":
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/financials":
+            ticker = parse_qs(parsed.query).get("ticker", [""])[0].upper()
+            allowed = {s.split(":")[-1] for s in SYMBOLS}
+            if not ticker or ticker not in allowed or statements is None:
+                self.send_error(404)
+                return
+            try:
+                body = {"ticker": ticker, "statements": statements(ticker)}
+            except Exception as error:
+                body = {"ticker": ticker, "error": str(error)}
+        elif parsed.path == "/api/health":
             body = {"status": "ok", "symbols": len(SYMBOLS), "latest": latest_snapshot()["captured_at"]}
         elif self.path == "/api/snapshot":
             body = latest_snapshot()
