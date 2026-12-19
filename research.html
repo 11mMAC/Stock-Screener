@@ -1,1 +1,75 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deep Dive</title><style>body{font:18px system-ui;margin:32px;color:#123}main{max-width:850px;margin:auto}.card{border:1px solid #ccd;padding:18px;border-radius:12px;margin:16px 0}a{color:#087f70}</style></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><pre id="financials"></pre></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>const t=new URLSearchParams(location.search).get('ticker')||sessionStorage.lastTicker||'';if(t)sessionStorage.lastTicker=t;document.getElementById('backNotes').href='deep-dive.html?ticker='+encodeURIComponent(t);let stars=[];try{stars=JSON.parse(localStorage.ledgerStars||'[]')}catch{};if(t){document.getElementById('title').textContent='Deep Dive · '+t;document.getElementById('summary').textContent='Research workspace for '+t+'.';if(!stars.includes(t)){status.textContent='This company is not on your Watchlist. Add it to the Watchlist before requesting financial reports.'}else{fetch('/api/financials?ticker='+encodeURIComponent(t)).then(r=>r.json()).then(d=>financials.textContent=JSON.stringify(d.statements||d,null,2)).catch(()=>status.textContent='Financial data is unavailable right now.')}}</script></body></html>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deep Dive</title><style>body{font:18px system-ui;margin:32px;color:#123}main{max-width:850px;margin:auto}.card{border:1px solid #ccd;padding:18px;border-radius:12px;margin:16px 0}a{color:#087f70}</style><meta name="financials-api" content=""></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
+const ticker = new URLSearchParams(location.search).get('ticker');
+const message = document.getElementById('status');
+async function loadFinancials() {
+  if (!ticker) {
+    message.textContent = 'Open Deep Dive from a company’s Notes page.';
+    return;
+  }
+  document.getElementById('title').textContent = 'Deep Dive · ' + ticker;
+  document.getElementById('backNotes').href = 'deep-dive.html?ticker=' + encodeURIComponent(ticker);
+  document.getElementById('summary').textContent = 'Annual SEC filing data for ' + ticker + ' in USD millions.';
+  let stars;
+  try { stars = JSON.parse(localStorage.getItem('ledgerStars')); } catch {}
+  if (!Array.isArray(stars) || !stars.includes(ticker)) {
+    message.textContent = 'Add this ticker to your Watchlist to request reports.';
+    return;
+  }
+  const endpoint = document.querySelector('meta[name="financials-api"]').content;
+  if (!endpoint) {
+    message.textContent = 'Financial reports will appear here once the SEC backend is connected.';
+    return;
+  }
+  message.textContent = 'Loading financial reports…';
+  try {
+    const url = new URL(endpoint, location.href);
+    url.searchParams.set('ticker', ticker);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Financials unavailable');
+    const {statements} = await response.json();
+    const groups = {
+      'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
+      'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
+      'Cash-flow statement': {NetCashProvidedByUsedInOperatingActivities:'Operating cash flow', NetCashProvidedByUsedInInvestingActivities:'Investing cash flow', NetCashProvidedByUsedInFinancingActivities:'Financing cash flow'}
+    };
+    const output = document.getElementById('financials');
+    for (const [name, metrics] of Object.entries(groups)) {
+      const section = document.createElement('details');
+      section.open = name === 'Balance sheet';
+      const heading = document.createElement('summary');
+      heading.textContent = name;
+      section.append(heading);
+      const table = document.createElement('table');
+      const rows = Object.entries(metrics).map(([tag, label]) => {
+        const values = new Map();
+        for (const fact of statements[tag]?.units?.USD ?? []) {
+          if (!['10-K','10-K/A'].includes(fact.form) || !fact.end) continue;
+          if (name !== 'Balance sheet') {
+            const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
+            if (!(duration >= 350 && duration <= 380)) continue;
+          }
+          if (!values.has(fact.end) || fact.filed >= values.get(fact.end).filed) values.set(fact.end, fact);
+        }
+        return [label, values];
+      });
+      const dates = [...new Set(rows.flatMap(([, values]) => [...values.keys()]))].sort().reverse().slice(0, 5);
+      const addRow = (label, values, header) => {
+        const row = table.insertRow();
+        for (const [index, value] of [label, ...values].entries()) {
+          const cell = document.createElement(header || index === 0 ? 'th' : 'td');
+          cell.textContent = value;
+          row.append(cell);
+        }
+      };
+      addRow('Line item', dates, true);
+      for (const [label, values] of rows) addRow(label, dates.map(date => values.has(date) ? (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2}) : '—'), false);
+      section.append(table);
+      output.append(section);
+    }
+    message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
+  } catch {
+    message.textContent = 'Financial data is unavailable right now.';
+  }
+}
+loadFinancials();
+</script></body></html>
