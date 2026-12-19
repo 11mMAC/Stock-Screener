@@ -19,7 +19,7 @@ DATABASE = Path(os.getenv("SCREENER_DATABASE", "snapshots.sqlite3"))
 SYMBOLS = ["NASDAQ:AAPL", "NASDAQ:MSFT", "NASDAQ:NVDA", "NASDAQ:GOOGL", "NASDAQ:AMZN",
            "NASDAQ:TSLA", "NASDAQ:AMD", "NASDAQ:INTC", "NYSE:JPM", "NYSE:CAT",
            "NYSE:O", "NYSE:KO", "NYSE:WMT", "NYSE:DIS", "NYSE:BA", "NYSE:GM",
-           "NYSE:TM", "NASDAQ:BABA", "NYSE:SHOP", "OTC:WOPEF"]
+           "NYSE:TM", "NASDAQ:BABA", "NYSE:SHOP", "NYSE:AGM"]
 FIELDS = ["name", "close", "market_cap_basic", "price_earnings_ttm", "sector",
           "industry", "average_volume_30d_calc", "Volatility.M",
           "price_book_fq", "dividends_yield", "operating_margin_ttm",
