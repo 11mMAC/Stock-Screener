@@ -253,7 +253,7 @@ for(const row of scoped){
   if(active===4 && !saved.has(row[0]))continue
   const verdict=assess(row,criteria,strictPE)
   const available=criteria.filter(([key])=>row[key===15?5:key] != null).length
-  const potential=verdict==='unknown' && available>=Math.max(2,Math.ceil(criteria.length/2))
+  const potential=verdict==='unknown'
   totals[verdict]++
   if(active===6 ? !potential : verdict!=='pass')continue
   let change=''
