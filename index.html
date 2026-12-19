@@ -175,7 +175,7 @@ bands.forEach(([name,range],i)=>{
  b.onclick=()=>{setSize(i);render()}
  $('sizes').append(b)
 })
-const strategies=['No strategy','Value','Quality','Income','☆ Watchlist','All three','Potential']
+const strategies=['No strategy','Value','Quality','Income','☆ Watchlist','All three','Insufficient data']
 const rules=[{},{6:15,7:1.5},{8:20,6:25},{4:3,14:8,6:20},{},{6:15,7:1.5,8:20,4:3,14:8},{}]
 let strictPE=false
 function passes(r,k,v,strict=strictPE){
