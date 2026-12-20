@@ -16,6 +16,37 @@ def sec_json(url, day):
     with urlopen(request, timeout=20) as response:
         return json.load(response)
 
+def insider_activity(ticker):
+    day = int(time.time() // 86400)
+    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
+    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    if cik is None:
+        return []
+    data = sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", day)
+    recent = data.get("filings", {}).get("recent", {})
+    cutoff = time.time() - 365 * 86400
+    out = []
+    for i, form in enumerate(recent.get("form", [])):
+        if form not in ("3", "4", "5"):
+            continue
+        filed = recent.get("filingDate", [])[i]
+        if time.mktime(time.strptime(filed, "%Y-%m-%d")) < cutoff:
+            continue
+        out.append({"form": form, "filed": filed, "accession": recent.get("accessionNumber", [])[i],
+                    "reporting_owner": recent.get("reportingOwnerName", [])[i] if i < len(recent.get("reportingOwnerName", [])) else None,
+                    "primary_document": recent.get("primaryDocument", [])[i]})
+    return out[:100]
+
+def buyback_activity(ticker):
+    facts = statements(ticker)
+    for tag in ("PaymentsForRepurchaseOfCommonStock", "StockRepurchasedAndRetiredDuringPeriodValue"):
+        units = facts.get(tag, {}).get("units", {}).get("USD", [])
+        annual = [x for x in units if x.get("form") in ("10-K", "10-K/A")]
+        if annual:
+            latest = sorted(annual, key=lambda x: x.get("end", ""))[-1]
+            return {"reported": True, "tag": tag, "end": latest.get("end"), "value": latest.get("val")}
+    return {"reported": False}
+
 def market_snapshot(ticker):
     payload = {"symbols": {"tickers": ["NASDAQ:" + ticker, "NYSE:" + ticker]},
                "columns": ["price_book_fq", "dividend_payout_ratio_ttm"]}
@@ -48,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != ORIGIN or not re.fullmatch(r"[A-Z0-9.-]{1,16}", ticker):
             return self.send_error(403)
         try:
-            status, data = 200, {"statements": statements(ticker), "market": market_snapshot(ticker)}
+            status, data = 200, {"statements": statements(ticker), "market": market_snapshot(ticker), "insiders": insider_activity(ticker), "buybacks": buyback_activity(ticker)}
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
