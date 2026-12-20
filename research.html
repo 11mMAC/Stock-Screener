@@ -22,7 +22,7 @@ tr:nth-child(even) td{background:#fbfdfd}
 ul{margin:8px 0 0;padding-left:25px}
 li{padding:5px 0}
 @media(max-width:700px){main{padding:22px 14px 48px}.card{padding:22px 16px;border-radius:14px}h1{font-size:2.2rem}.topbar{margin-bottom:20px}body{font-size:16px}}
-</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
+.insights{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}.insight{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:16px}.insight strong{display:block;font-size:1.35rem}.insight small{color:var(--muted)}.trend{margin-top:20px}.trend svg{width:100%;height:180px;background:#fbfdfd;border:1px solid var(--line);border-radius:12px}.trend-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;color:var(--muted);font-size:.9rem}.trend-key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}@media(max-width:700px){.insights{grid-template-columns:1fr}}\n</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
 const ticker = new URLSearchParams(location.search).get('ticker');
 const message = document.getElementById('status');
 async function loadFinancials() {
@@ -57,6 +57,7 @@ async function loadFinancials() {
       'Cash-flow statement': {NetCashProvidedByUsedInOperatingActivities:'Operating cash flow', NetCashProvidedByUsedInInvestingActivities:'Investing cash flow', NetCashProvidedByUsedInFinancingActivities:'Financing cash flow'}
     };
     const output = document.getElementById('financials');
+    const allRows = {};
     for (const [name, metrics] of Object.entries(groups)) {
       const section = document.createElement('details');
       section.open = name === 'Balance sheet';
@@ -76,6 +77,7 @@ async function loadFinancials() {
         }
         return [label, values];
       });
+      allRows[name] = rows;
       const dates = [...new Set(rows.flatMap(([, values]) => [...values.keys()]))].sort().reverse().slice(0, 5);
       const addRow = (label, values, header) => {
         const row = table.insertRow();
@@ -116,10 +118,37 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
+    renderInsights(allRows);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
+}
+function renderInsights(allRows) {
+  const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
+  const val = (label, date) => find(label)?.get(date)?.val;
+  const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
+  const latest = dates[0], prior = dates[1];
+  const fmt = n => n == null ? '—' : (n/1e6).toLocaleString(undefined,{maximumFractionDigits:1});
+  const pct = (a,b) => a == null || b == null || b === 0 ? '—' : ((a/b-1)*100).toFixed(1)+'%';
+  const insights = document.getElementById('insights');
+  const cards = [
+    ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
+    ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
+    ['Operating cash flow',fmt(val('Operating cash flow',latest)),pct(val('Operating cash flow',latest),val('Operating cash flow',prior))+' YoY']
+  ];
+  insights.innerHTML = cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
+  insights.hidden = false;
+  const series = [['Net income','var(--accent)'],['Equity','#5376d9'],['Operating cash flow','#d58b25']];
+  const vals = series.flatMap(([label]) => dates.map(d => val(label,d)).filter(Number.isFinite));
+  if (!vals.length) return;
+  const max=Math.max(...vals), min=Math.min(0,...vals), range=max-min||1, W=900,H=180,pad=24;
+  const points = (label,color) => {
+    const pts=dates.map((d,i)=>{const n=val(label,d); return Number.isFinite(n) ? ((pad+i*(W-2*pad)/Math.max(1,dates.length-1))+','+(H-pad-(n-min)/range*(H-2*pad))) : null}).filter(Boolean).join(' ');
+    return pts ? '<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : '';
+  };
+  document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
+  document.getElementById('trend').hidden=false;
 }
 loadFinancials();
 </script></body></html>
