@@ -103,8 +103,11 @@ async function loadFinancials() {
         const display = dates.map((date, index) => {
           if (!values.has(date)) return '—';
           const text = (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2});
-          if (name === 'Balance sheet' && index === 0 && current && prior && current.val !== prior.val) {
-            return {text, arrow: current.val > prior.val ? '↑' : '↓', direction: current.val > prior.val ? 'up' : 'down'};
+          if (index === 0 && current && prior && current.val !== prior.val) {
+            const increased = current.val > prior.val;
+            const inverse = label === 'Operating income' || label === 'Total liabilities';
+            const isGood = inverse ? !increased : increased;
+            return {text, arrow: increased ? '↑' : '↓', direction: isGood ? 'up' : 'down'};
           }
           return text;
         });
