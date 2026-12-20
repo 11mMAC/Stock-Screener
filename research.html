@@ -50,7 +50,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, summary = {}} = await response.json();
+    const {statements} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -118,13 +118,13 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows, summary);
+    renderInsights(allRows, statements);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows, summary = {}) {
+function renderInsights(allRows, statements) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
@@ -134,10 +134,20 @@ function renderInsights(allRows, summary = {}) {
   const insights = document.getElementById('insights');
   const ratio = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b*100).toFixed(1)+'%';
   const multiple = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b).toFixed(2)+'x';
-  const shares = Number(summary.shares_outstanding);
+  const annualFact = (tag, unit, duration) => statements?.[tag]?.units?.[unit]
+    ?.filter(fact => {
+      if (fact.end !== latest || !['10-K', '10-K/A'].includes(fact.form) || !Number.isFinite(fact.val)) return false;
+      if (!duration) return !fact.start;
+      const days = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
+      return days >= 350 && days <= 380;
+    })
+    .sort((a, b) => (b.filed || '').localeCompare(a.filed || ''))[0]?.val;
+  const shares = annualFact('CommonStockSharesOutstanding', 'shares', false);
   const equityLatest = val('Equity', latest);
   const bookValue = Number.isFinite(shares) && shares > 0 && Number.isFinite(equityLatest) ? (equityLatest / shares).toFixed(2) : '—';
-  const dividends = Number.isFinite(Number(summary.dividends_paid)) ? (Number(summary.dividends_paid)/1e6).toLocaleString(undefined,{maximumFractionDigits:1}) : '—';
+  const annualPayments = annualFact('PaymentsOfDividends', 'USD', true)
+    ?? annualFact('PaymentsOfOrdinaryDividends', 'USD', true);
+  const dividends = fmt(annualPayments);
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
