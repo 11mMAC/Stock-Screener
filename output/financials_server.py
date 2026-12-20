@@ -16,6 +16,20 @@ def sec_json(url, day):
     with urlopen(request, timeout=20) as response:
         return json.load(response)
 
+def market_snapshot(ticker):
+    payload = {"symbols": {"tickers": ["NASDAQ:" + ticker, "NYSE:" + ticker]},
+               "columns": ["price_book_fq", "dividend_payout_ratio_ttm"]}
+    request = Request("https://scanner.tradingview.com/america/scan",
+                      data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json", "User-Agent": "GPT-Screener/1.0"})
+    with urlopen(request, timeout=15) as response:
+        result = json.load(response)
+    for row in result.get("data", []):
+        values = row.get("d", [])
+        if any(value is not None for value in values):
+            return {"price_to_book": values[0], "payout_ratio": values[1]}
+    return {"price_to_book": None, "payout_ratio": None}
+
 def statements(ticker):
     day = int(time.time() // 86400)
     companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
@@ -34,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != ORIGIN or not re.fullmatch(r"[A-Z0-9.-]{1,16}", ticker):
             return self.send_error(403)
         try:
-            status, data = 200, {"statements": statements(ticker)}
+            status, data = 200, {"statements": statements(ticker), "market": market_snapshot(ticker)}
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
