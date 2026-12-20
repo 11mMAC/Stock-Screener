@@ -118,7 +118,7 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows);
+    renderInsights(allRows, market);
     renderInsiders(insiders, buybacks);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
@@ -146,7 +146,7 @@ function renderInsiders(insiders, buybacks) {
   wrap.append(rep);
   document.getElementById('financials').parentElement.insertBefore(wrap, document.getElementById('financials').parentElement.nextSibling);
 }
-function renderInsights(allRows) {
+function renderInsights(allRows, market = {}) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
