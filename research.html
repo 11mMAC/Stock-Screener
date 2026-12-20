@@ -81,12 +81,35 @@ async function loadFinancials() {
         const row = table.insertRow();
         for (const [index, value] of [label, ...values].entries()) {
           const cell = document.createElement(header || index === 0 ? 'th' : 'td');
-          cell.textContent = value;
+          if (value && typeof value === 'object') {
+            cell.textContent = value.text;
+            if (value.arrow) {
+              const arrow = document.createElement('span');
+              arrow.textContent = value.arrow;
+              arrow.setAttribute('aria-label', value.direction === 'up' ? 'increased year over year' : 'decreased year over year');
+              arrow.style.cssText = 'margin-right:6px;font-weight:800;color:' + (value.direction === 'up' ? '#168447' : '#c73535');
+              cell.prepend(arrow);
+            }
+          } else {
+            cell.textContent = value;
+          }
           row.append(cell);
         }
       };
       addRow('Line item', dates, true);
-      for (const [label, values] of rows) addRow(label, dates.map(date => values.has(date) ? (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2}) : '—'), false);
+      for (const [label, values] of rows) {
+        const current = dates[0] && values.get(dates[0]);
+        const prior = dates[1] && values.get(dates[1]);
+        const display = dates.map((date, index) => {
+          if (!values.has(date)) return '—';
+          const text = (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2});
+          if (name === 'Balance sheet' && index === 0 && current && prior && current.val !== prior.val) {
+            return {text, arrow: current.val > prior.val ? '↑' : '↓', direction: current.val > prior.val ? 'up' : 'down'};
+          }
+          return text;
+        });
+        addRow(label, display, false);
+      }
       section.append(table);
       output.append(section);
     }
