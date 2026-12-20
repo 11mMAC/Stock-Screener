@@ -50,7 +50,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, market = {}} = await response.json();
+    const {statements, market = {}, insiders = [], buybacks = {}} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -119,10 +119,32 @@ async function loadFinancials() {
       output.append(section);
     }
     renderInsights(allRows);
+    renderInsiders(insiders, buybacks);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
+}
+function renderInsiders(insiders, buybacks) {
+  const wrap = document.createElement('div');
+  wrap.className = 'card';
+  wrap.innerHTML = '<h2>Insider activity <span style="font-size:.9rem;color:var(--muted);font-weight:500">Trailing 12 months</span></h2>';
+  if (!insiders.length) {
+    wrap.innerHTML += '<p style="color:var(--muted)">No Forms 3, 4, or 5 were reported in the last year.</p>';
+  } else {
+    const table = document.createElement('table');
+    table.innerHTML = '<tr><th>Filed</th><th>Form</th><th>Reporting owner</th><th>Filing</th></tr>';
+    insiders.forEach(item => {
+      const row = table.insertRow();
+      row.innerHTML = '<td>'+item.filed+'</td><td>'+item.form+'</td><td>'+ (item.reporting_owner || '—') +'</td><td><a target="_blank" rel="noopener" href="https://www.sec.gov/Archives/edgar/data/'+item.accession.replace(/-/g,'')+'/'+item.accession+'-'+item.primary_document+'">SEC filing</a></td>';
+    });
+    wrap.append(table);
+  }
+  const rep = document.createElement('div');
+  rep.style.marginTop = '24px';
+  rep.innerHTML = '<h2>Share repurchases</h2><p>' + (buybacks.reported ? 'The company reported share repurchases in its latest annual filing ('+(buybacks.value/1e6).toLocaleString(undefined,{maximumFractionDigits:1})+' USD millions, through '+buybacks.end+').' : 'No share-repurchase amount was found in the latest annual SEC filing.') + '</p>';
+  wrap.append(rep);
+  document.getElementById('financials').parentElement.insertBefore(wrap, document.getElementById('financials').parentElement.nextSibling);
 }
 function renderInsights(allRows) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
