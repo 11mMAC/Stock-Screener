@@ -132,12 +132,17 @@ function renderInsights(allRows) {
   const fmt = n => n == null ? '—' : (n/1e6).toLocaleString(undefined,{maximumFractionDigits:1});
   const pct = (a,b) => a == null || b == null || b === 0 ? '—' : ((a/b-1)*100).toFixed(1)+'%';
   const insights = document.getElementById('insights');
+  const ratio = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b*100).toFixed(1)+'%';
+  const multiple = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b).toFixed(2)+'x';
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
-    ['Operating cash flow',fmt(val('Operating cash flow',latest)),pct(val('Operating cash flow',latest),val('Operating cash flow',prior))+' YoY']
+    ['Operating cash flow',fmt(val('Operating cash flow',latest)),pct(val('Operating cash flow',latest),val('Operating cash flow',prior))+' YoY'],
+    ['Return on equity',ratio(val('Net income',latest),val('Equity',latest)),'key ratio'],
+    ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
+    ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income']
   ];
-  insights.innerHTML = cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
+  insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
   const series = [['Net income','var(--accent)'],['Equity','#5376d9'],['Operating cash flow','#d58b25']];
   const vals = series.flatMap(([label]) => dates.map(d => val(label,d)).filter(Number.isFinite));
