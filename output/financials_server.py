@@ -101,10 +101,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             statement_data = statements(ticker)
             try:
-                market_data = market_snapshot(ticker)
-            except Exception:
-                market_data = {}
-            try:
                 insider_data = insider_activity(ticker)
             except Exception:
                 insider_data = []
@@ -116,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
                 summary_data = sec_summary(ticker)
             except Exception:
                 summary_data = {}
-            status, data = 200, {"statements": statement_data, "market": market_data, "summary": summary_data, "insiders": insider_data, "buybacks": buyback_data}
+            status, data = 200, {"statements": statement_data, "summary": summary_data, "insiders": insider_data, "buybacks": buyback_data}
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
