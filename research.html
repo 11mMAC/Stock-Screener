@@ -141,8 +141,8 @@ function renderInsights(allRows) {
     ['Return on equity',ratio(val('Net income',latest),val('Equity',latest)),'key ratio'],
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
-    ['Price-to-book',market.price_to_book == null ? '—' : Number(market.price_to_book).toFixed(2)+'x','market snapshot'],
-    ['Dividend payout',market.payout_ratio == null ? '—' : Number(market.payout_ratio).toFixed(1)+'%','market snapshot']
+    ['Book value per share','—','SEC summary pending'],
+    ['Annual dividends paid','—','SEC summary pending']
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
