@@ -98,12 +98,12 @@ async function loadFinancials() {
       };
       addRow('Line item', dates, true);
       for (const [label, values] of rows) {
-        const current = dates[0] && values.get(dates[0]);
-        const prior = dates[1] && values.get(dates[1]);
         const display = dates.map((date, index) => {
           if (!values.has(date)) return '—';
           const text = (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2});
-          if (index === 0 && current && prior && current.val !== prior.val) {
+          const current = values.get(date);
+          const prior = dates[index + 1] && values.get(dates[index + 1]);
+          if (index < dates.length - 1 && current && prior && current.val !== prior.val) {
             const increased = current.val > prior.val;
             const inverse = label === 'Operating income' || label === 'Total liabilities';
             const isGood = inverse ? !increased : increased;
