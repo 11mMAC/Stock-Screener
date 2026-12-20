@@ -79,7 +79,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != ORIGIN or not re.fullmatch(r"[A-Z0-9.-]{1,16}", ticker):
             return self.send_error(403)
         try:
-            status, data = 200, {"statements": statements(ticker), "market": market_snapshot(ticker), "insiders": insider_activity(ticker), "buybacks": buyback_activity(ticker)}
+            statement_data = statements(ticker)
+            try:
+                market_data = market_snapshot(ticker)
+            except Exception:
+                market_data = {}
+            try:
+                insider_data = insider_activity(ticker)
+            except Exception:
+                insider_data = []
+            try:
+                buyback_data = buyback_activity(ticker)
+            except Exception:
+                buyback_data = {"reported": False}
+            status, data = 200, {"statements": statement_data, "market": market_data, "insiders": insider_data, "buybacks": buyback_data}
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
