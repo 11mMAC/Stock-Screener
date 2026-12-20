@@ -50,7 +50,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, market = {}, summary = {}, insiders = [], buybacks = {}} = await response.json();
+    const {statements, summary = {}, insiders = [], buybacks = {}} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -118,7 +118,7 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows, market);
+    renderInsights(allRows);
     renderInsiders(insiders, buybacks);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
@@ -146,7 +146,7 @@ function renderInsiders(insiders, buybacks) {
   wrap.append(rep);
   document.getElementById('financials').parentElement.insertBefore(wrap, document.getElementById('financials').parentElement.nextSibling);
 }
-function renderInsights(allRows, market = {}) {
+function renderInsights(allRows) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
