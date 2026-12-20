@@ -2,7 +2,7 @@
 :root{color-scheme:light;--ink:#102a43;--muted:#587083;--line:#d9e4e8;--accent:#0b897a;--accent-dark:#07685f;--wash:#f4f8f8}
 *{box-sizing:border-box}
 body{margin:0;background:linear-gradient(180deg,#f7fbfb 0,#fff 420px);font:17px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
-main{max-width:1320px;margin:0 auto;padding:30px 18px 72px}
+main{max-width:1120px;margin:0 auto;padding:34px 28px 72px}
 .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
 a{color:var(--accent-dark);font-weight:650;text-decoration-thickness:2px;text-underline-offset:3px}
 h1{font-size:clamp(2.25rem,5vw,3.6rem);letter-spacing:-.04em;margin:0 0 28px}
@@ -22,7 +22,7 @@ tr:nth-child(even) td{background:#fbfdfd}
 ul{margin:8px 0 0;padding-left:25px}
 li{padding:5px 0}
 @media(max-width:700px){main{padding:22px 14px 48px}.card{padding:22px 16px;border-radius:14px}h1{font-size:2.2rem}.topbar{margin-bottom:20px}body{font-size:16px}}
-.insights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.insight{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:16px}.insight strong{display:block;font-size:1.35rem}.insight small{color:var(--muted)}.trend{margin-top:20px}.trend svg{width:100%;height:280px;background:#fbfdfd;border:1px solid var(--line);border-radius:12px}.trend-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;color:var(--muted);font-size:.9rem}.trend-key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}@media(max-width:1000px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.insights{grid-template-columns:1fr}}\n</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
+.insights{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}.insight{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:16px}.insight strong{display:block;font-size:1.35rem}.insight small{color:var(--muted)}.trend{margin-top:20px}.trend svg{width:100%;height:180px;background:#fbfdfd;border:1px solid var(--line);border-radius:12px}.trend-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;color:var(--muted);font-size:.9rem}.trend-key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}@media(max-width:700px){.insights{grid-template-columns:1fr}}\n</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
 const ticker = new URLSearchParams(location.search).get('ticker');
 const message = document.getElementById('status');
 async function loadFinancials() {
@@ -50,7 +50,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, summary = {}, insiders = [], buybacks = {}} = await response.json();
+    const {statements, market = {}} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -119,32 +119,10 @@ async function loadFinancials() {
       output.append(section);
     }
     renderInsights(allRows);
-    renderInsiders(insiders, buybacks);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
-}
-function renderInsiders(insiders, buybacks) {
-  const wrap = document.createElement('div');
-  wrap.className = 'card';
-  wrap.innerHTML = '<h2>Insider activity <span style="font-size:.9rem;color:var(--muted);font-weight:500">Trailing 12 months</span></h2>';
-  if (!insiders.length) {
-    wrap.innerHTML += '<p style="color:var(--muted)">No Forms 3, 4, or 5 were reported in the last year.</p>';
-  } else {
-    const table = document.createElement('table');
-    table.innerHTML = '<tr><th>Filed</th><th>Form</th><th>Reporting owner</th><th>Filing</th></tr>';
-    insiders.forEach(item => {
-      const row = table.insertRow();
-      row.innerHTML = '<td>'+item.filed+'</td><td>'+item.form+'</td><td>'+ (item.reporting_owner || '—') +'</td><td><a target="_blank" rel="noopener" href="https://www.sec.gov/Archives/edgar/data/'+item.accession.replace(/-/g,'')+'/'+item.accession+'-'+item.primary_document+'">SEC filing</a></td>';
-    });
-    wrap.append(table);
-  }
-  const rep = document.createElement('div');
-  rep.style.marginTop = '24px';
-  rep.innerHTML = '<h2>Share repurchases</h2><p>' + (buybacks.reported ? 'The company reported share repurchases in its latest annual filing ('+(buybacks.value/1e6).toLocaleString(undefined,{maximumFractionDigits:1})+' USD millions, through '+buybacks.end+').' : 'No share-repurchase amount was found in the latest annual SEC filing.') + '</p>';
-  wrap.append(rep);
-  document.getElementById('financials').parentElement.insertBefore(wrap, document.getElementById('financials').parentElement.nextSibling);
 }
 function renderInsights(allRows) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
@@ -163,27 +141,8 @@ function renderInsights(allRows) {
     ['Return on equity',ratio(val('Net income',latest),val('Equity',latest)),'key ratio'],
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
-    ['Book value per share',(summary.shares_outstanding && val('Equity',latest) != null) ? '
-  ];
-  insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
-  insights.hidden = false;
-  const series = [['Net income','var(--accent)'],['Equity','#5376d9'],['Operating cash flow','#d58b25']];
-  const vals = series.flatMap(([label]) => dates.map(d => val(label,d)).filter(Number.isFinite));
-  if (!vals.length) return;
-  const max=Math.max(...vals), min=Math.min(0,...vals), range=max-min||1, W=900,H=180,pad=24;
-  const points = (label,color) => {
-    const pts=dates.map((d,i)=>{const n=val(label,d); return Number.isFinite(n) ? ((pad+i*(W-2*pad)/Math.max(1,dates.length-1))+','+(H-pad-(n-min)/range*(H-2*pad))) : null}).filter(Boolean).join(' ');
-    return pts ? '<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : '';
-  };
-  const xLabels = dates.map((d,i)=>'<text x="'+(pad+i*(W-2*pad)/Math.max(1,dates.length-1))+'" y="'+(H-5)+'" text-anchor="middle" fill="#587083" font-size="12">'+d.slice(0,4)+'</text>').join('');
-  const yLabels = [0,.5,1].map(p=>'<text x="4" y="'+(H-pad-p*(H-2*pad))+'" fill="#587083" font-size="12">'+fmt(min+p*range)+'</text>').join('');
-  const grid = [0,.5,1].map(p=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+(H-pad-p*(H-2*pad))+'" y2="'+(H-pad-p*(H-2*pad))+'" stroke="#d9e4e8"/>').join('');
-  document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><p style="color:var(--muted);margin-top:-8px">USD millions · years run left to right from newest to oldest</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+grid+yLabels+xLabels+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
-  document.getElementById('trend').hidden=false;
-}
-loadFinancials();
-</script></body></html>+(val('Equity',latest)/summary.shares_outstanding).toFixed(2) : '—','SEC equity ÷ shares'],
-    ['Annual dividends paid',summary.dividends_paid == null ? '—' : fmt(summary.dividends_paid),'USD millions']
+    ['Price-to-book',market.price_to_book == null ? '—' : Number(market.price_to_book).toFixed(2)+'x','market snapshot'],
+    ['Dividend payout',market.payout_ratio == null ? '—' : Number(market.payout_ratio).toFixed(1)+'%','market snapshot']
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
