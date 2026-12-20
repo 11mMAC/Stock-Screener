@@ -50,7 +50,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, market = {}} = await response.json();
+    const {statements, summary = {}} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -118,13 +118,13 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows);
+    renderInsights(allRows, summary);
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows) {
+function renderInsights(allRows, summary = {}) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
@@ -134,6 +134,10 @@ function renderInsights(allRows) {
   const insights = document.getElementById('insights');
   const ratio = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b*100).toFixed(1)+'%';
   const multiple = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b).toFixed(2)+'x';
+  const shares = Number(summary.shares_outstanding);
+  const equityLatest = val('Equity', latest);
+  const bookValue = Number.isFinite(shares) && shares > 0 && Number.isFinite(equityLatest) ? (equityLatest / shares).toFixed(2) : '—';
+  const dividends = Number.isFinite(Number(summary.dividends_paid)) ? (Number(summary.dividends_paid)/1e6).toLocaleString(undefined,{maximumFractionDigits:1}) : '—';
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
@@ -141,8 +145,8 @@ function renderInsights(allRows) {
     ['Return on equity',ratio(val('Net income',latest),val('Equity',latest)),'key ratio'],
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
-    ['Book value per share','—','SEC summary pending'],
-    ['Annual dividends paid','—','SEC summary pending']
+    ['Book value per share',bookValue,bookValue === '—' ? 'SEC data unavailable' : 'USD per share'],
+    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : 'USD millions']
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
