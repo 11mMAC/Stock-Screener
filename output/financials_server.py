@@ -55,10 +55,13 @@ def sec_summary(ticker):
         return {}
     facts = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", day)
     dei = facts.get("facts", {}).get("dei", {})
-    shares = dei.get("EntityCommonStockSharesOutstanding", {}).get("units", {}).get("shares", [])
-    shares = sorted(shares, key=lambda x: x.get("filed", ""))[-1].get("val") if shares else None
+    shares = []
+    for share_tag in ("EntityCommonStockSharesOutstanding", "CommonStockSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"):
+        shares.extend(dei.get(share_tag, {}).get("units", {}).get("shares", []))
+        shares.extend(us.get(share_tag, {}).get("units", {}).get("shares", []))
+    shares = sorted(shares, key=lambda x: (x.get("end", ""), x.get("filed", "")))[-1].get("val") if shares else None
     us = facts.get("facts", {}).get("us-gaap", {})
-    div_tags = ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "DividendsCommonStockCash")
+    div_tags = ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "DividendsCommonStockCash", "Dividends", "CommonStockDividendsPerShareDeclared")
     div = None
     for tag in div_tags:
         items = [x for x in us.get(tag, {}).get("units", {}).get("USD", []) if x.get("form") in ("10-K", "10-K/A")]
