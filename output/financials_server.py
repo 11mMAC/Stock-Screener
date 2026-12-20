@@ -47,6 +47,26 @@ def buyback_activity(ticker):
             return {"reported": True, "tag": tag, "end": latest.get("end"), "value": latest.get("val")}
     return {"reported": False}
 
+def sec_summary(ticker):
+    day = int(time.time() // 86400)
+    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
+    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    if cik is None:
+        return {}
+    facts = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", day)
+    dei = facts.get("facts", {}).get("dei", {})
+    shares = dei.get("EntityCommonStockSharesOutstanding", {}).get("units", {}).get("shares", [])
+    shares = sorted(shares, key=lambda x: x.get("filed", ""))[-1].get("val") if shares else None
+    us = facts.get("facts", {}).get("us-gaap", {})
+    div_tags = ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "DividendsCommonStockCash")
+    div = None
+    for tag in div_tags:
+        items = [x for x in us.get(tag, {}).get("units", {}).get("USD", []) if x.get("form") in ("10-K", "10-K/A")]
+        if items:
+            div = sorted(items, key=lambda x: x.get("end", ""))[-1].get("val")
+            break
+    return {"shares_outstanding": shares, "dividends_paid": div}
+
 def market_snapshot(ticker):
     payload = {"symbols": {"tickers": ["NASDAQ:" + ticker, "NYSE:" + ticker]},
                "columns": ["price_book_fq", "dividend_payout_ratio_ttm"]}
@@ -92,7 +112,11 @@ class Handler(BaseHTTPRequestHandler):
                 buyback_data = buyback_activity(ticker)
             except Exception:
                 buyback_data = {"reported": False}
-            status, data = 200, {"statements": statement_data, "market": market_data, "insiders": insider_data, "buybacks": buyback_data}
+            try:
+                summary_data = sec_summary(ticker)
+            except Exception:
+                summary_data = {}
+            status, data = 200, {"statements": statement_data, "market": market_data, "summary": summary_data, "insiders": insider_data, "buybacks": buyback_data}
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
