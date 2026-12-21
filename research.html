@@ -134,17 +134,20 @@ function renderInsights(allRows, statements) {
   const insights = document.getElementById('insights');
   const ratio = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b*100).toFixed(1)+'%';
   const multiple = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b).toFixed(2)+'x';
-  const annualFact = (tag, unit, duration) => statements?.[tag]?.units?.[unit]
-    ?.filter(fact => {
+  const annualFacts = (tag, unit, duration) => (statements?.[tag]?.units?.[unit] || [])
+    .filter(fact => {
       if (fact.end !== latest || !['10-K', '10-K/A'].includes(fact.form) || !Number.isFinite(fact.val)) return false;
       if (!duration) return !fact.start;
       const days = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
       return days >= 350 && days <= 380;
-    })
-    .sort((a, b) => (b.filed || '').localeCompare(a.filed || ''))[0]?.val;
-  const shares = annualFact('CommonStockSharesOutstanding', 'shares', false);
+    });
+  const shares = annualFacts('CommonStockSharesOutstanding', 'shares', false)
+    .reduce((total, fact) => total + fact.val, 0);
+  const preferredEquity = annualFacts('PreferredStockValue', 'USD', false)
+    .reduce((total, fact) => total + fact.val, 0);
   const equityLatest = val('Equity', latest);
-  const bookValue = Number.isFinite(shares) && shares > 0 && Number.isFinite(equityLatest) ? (equityLatest / shares).toFixed(2) : '—';
+  const commonEquity = Number.isFinite(equityLatest) ? equityLatest - preferredEquity : null;
+  const bookValue = Number.isFinite(commonEquity) && shares > 0 ? (commonEquity / shares).toFixed(2) : '—';
   const annualPayments = annualFact('PaymentsOfDividends', 'USD', true)
     ?? annualFact('PaymentsOfOrdinaryDividends', 'USD', true);
   const dividends = fmt(annualPayments);
