@@ -441,19 +441,55 @@ def sec_summary(ticker):
             break
     return {"shares_outstanding": shares, "dividends_paid": div, "currency": div_currency}
 
-def market_snapshot(ticker):
-    payload = {"symbols": {"tickers": ["NASDAQ:" + ticker, "NYSE:" + ticker]},
-               "columns": ["price_book_fq", "dividend_payout_ratio_ttm"]}
-    request = Request("https://scanner.tradingview.com/america/scan",
-                      data=json.dumps(payload).encode(),
-                      headers={"Content-Type": "application/json", "User-Agent": "GPT-Screener/1.0"})
-    with urlopen(request, timeout=15) as response:
+@lru_cache(maxsize=256)
+def market_quote(ticker, quarter_hour):
+    symbol = ticker.replace("-", ".")
+    candidates = [f"{venue}:{symbol}" for venue in ("NYSE", "NASDAQ", "AMEX", "OTC")]
+    if symbol != ticker:
+        candidates.extend(f"{venue}:{ticker}" for venue in ("NYSE", "NASDAQ", "AMEX", "OTC"))
+    columns = [
+        "close",
+        "market_cap_basic",
+        "price_earnings_ttm",
+        "price_book_fq",
+        "dividends_yield",
+        "free_cash_flow_ttm",
+        "total_cash_dividends_paid_ttm",
+        "sector",
+        "industry",
+        "currency",
+    ]
+    payload = {"symbols": {"tickers": candidates}, "columns": columns}
+    request = Request(
+        "https://scanner.tradingview.com/america/scan",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "GPT-Screener/1.0"},
+    )
+    with urlopen(request, timeout=10) as response:
         result = json.load(response)
     for row in result.get("data", []):
         values = row.get("d", [])
-        if any(value is not None for value in values):
-            return {"price_to_book": values[0], "payout_ratio": values[1]}
-    return {"price_to_book": None, "payout_ratio": None}
+        if values and values[0] is not None:
+            symbol_full = row.get("s", "")
+            exchange = symbol_full.split(":")[0] if ":" in symbol_full else ""
+            return {
+                "exchange": exchange,
+                "price": values[0],
+                "market_cap": values[1],
+                "pe_ttm": values[2],
+                "pb": values[3],
+                "dividend_yield": values[4],
+                "free_cash_flow_ttm": values[5],
+                "dividends_paid_ttm": values[6],
+                "sector": values[7],
+                "industry": values[8],
+                "currency": values[9] or "USD",
+            }
+    return {}
+
+def market_snapshot(ticker):
+    quote = market_quote(ticker, int(time.time() // 900))
+    return {"price_to_book": quote.get("pb"), "payout_ratio": None}
 
 def statements(ticker):
     day = int(time.time() // 86400)
@@ -496,12 +532,17 @@ class Handler(BaseHTTPRequestHandler):
                 governance_data = governance_profile(ticker, insider_data)
             except Exception:
                 governance_data = {}
+            try:
+                quote_data = market_quote(ticker, int(time.time() // 900))
+            except Exception:
+                quote_data = {}
             status, data = 200, {
                 "statements": statement_data,
                 "summary": summary_data,
                 "insiders": insider_data,
                 "buybacks": buyback_data,
                 "governance": governance_data,
+                "quote": quote_data,
             }
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
