@@ -22,7 +22,42 @@ tr:nth-child(even) td{background:#fbfdfd}
 ul{margin:8px 0 0;padding-left:25px}
 li{padding:5px 0}
 @media(max-width:700px){main{padding:22px 14px 48px}.card{padding:22px 16px;border-radius:14px}h1{font-size:2.2rem}.topbar{margin-bottom:20px}body{font-size:16px}}
-.insights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.insight{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.insight strong{display:block;font-size:1.35rem}.insight small{color:var(--muted)}.trend{margin-top:20px}.trend svg{width:100%;height:260px;background:#fbfdfd;border:1px solid var(--line);border-radius:12px}.trend-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;color:var(--muted);font-size:.9rem}.trend-key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}@media(max-width:800px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.insights{grid-template-columns:1fr}}\n</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
+.insights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.insight{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.insight strong{display:block;font-size:1.35rem}.insight small{color:var(--muted)}.trend{margin-top:20px}.trend svg{width:100%;height:260px;background:#fbfdfd;border:1px solid var(--line);border-radius:12px}.trend-key{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;color:var(--muted);font-size:.9rem}.trend-key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+.gov-sub{color:var(--muted);margin:-6px 0 18px;font-size:.98rem}
+.gov-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:18px 0 16px;overflow-x:auto}
+.gov-tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:650 .95rem system-ui,-apple-system,Segoe UI,sans-serif;color:var(--muted);cursor:pointer;white-space:nowrap}
+.gov-tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.gov-tab:hover{color:var(--ink)}
+.gov-filters{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.gov-filter-group{display:flex;flex-wrap:wrap;gap:8px}
+.gov-filter{background:var(--wash);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:600 .86rem system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer}
+.gov-filter[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.gov-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.gov-table td.gov-text,.gov-table th.gov-text{text-align:left;white-space:normal}
+.gov-table td.gov-text{font-weight:400}
+.gov-name-btn{background:none;border:0;padding:0;font:650 .97rem system-ui,-apple-system,Segoe UI,sans-serif;color:var(--accent-dark);cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.gov-role{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
+.gov-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.8rem;font-weight:700;border:1px solid var(--line);background:var(--wash);color:var(--muted)}
+.gov-pill-buy{color:#168447;border-color:#9cd4b5;background:#effaf3}
+.gov-pill-sell{color:#c73535;border-color:#ebb2b2;background:#fdf2f2}
+.gov-good{color:#168447}
+.gov-bad{color:#c73535}
+.gov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gov-person{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.gov-person.is-highlight{border:2px solid var(--accent)}
+.gov-person-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.gov-person-name{font-weight:750;font-size:1.04rem}
+.gov-person-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:.86rem;color:var(--muted)}
+.gov-links{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.gov-chip{display:inline-block;padding:5px 10px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:.84rem;font-weight:650;color:var(--accent-dark);text-decoration:none}
+.gov-chip:hover{background:#eaf5f3}
+.gov-dir{margin-top:14px;padding:16px;border-radius:12px;background:var(--wash);border:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.gov-filing{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.gov-form-badge{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--accent);color:#fff;font-size:.78rem;font-weight:750;margin-right:8px}
+.gov-note{color:var(--muted);font-size:.88rem;margin:10px 0 0}
+.gov-empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);background:#fbfdfd;font-size:.94rem}
+@media(max-width:800px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights{grid-template-columns:1fr}}
+</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
 const ticker = new URLSearchParams(location.search).get('ticker');
 const message = document.getElementById('status');
 async function loadFinancials() {
@@ -50,7 +85,7 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements} = await response.json();
+    const {statements, insiders = [], buybacks = {}, governance = {}} = await response.json();
     const groups = {
       'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
       'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
@@ -119,6 +154,7 @@ async function loadFinancials() {
       output.append(section);
     }
     renderInsights(allRows, statements);
+    try { renderGovernance(ticker, insiders, buybacks, governance); } catch {}
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
@@ -187,6 +223,353 @@ function renderInsights(allRows, statements) {
   const grid = [0,.5,1].map(p=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+(H-pad-p*(H-2*pad))+'" y2="'+(H-pad-p*(H-2*pad))+'" stroke="#d9e4e8"/>').join('');
   document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><p style="color:var(--muted);margin-top:-8px">USD millions · years run left to right from newest to oldest</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+grid+yLabels+xLabels+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
   document.getElementById('trend').hidden=false;
+}
+function renderGovernance(ticker, insiders, buybacks, governance) {
+  const host = document.getElementById('governance');
+  if (!host) return;
+  const safeUrl = raw => {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const u = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed);
+      return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+    } catch { return null; }
+  };
+  const el = (tag, props = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === 'className') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const child of (Array.isArray(children) ? children : [children])) {
+      if (child != null && child !== false) node.append(typeof child === 'string' ? document.createTextNode(child) : child);
+    }
+    return node;
+  };
+  const extLink = (label, href, cls = 'gov-chip') => {
+    const clean = safeUrl(href);
+    return clean ? el('a', {className: cls, href: clean, target: '_blank', rel: 'noopener noreferrer', text: label}) : null;
+  };
+  const fmtUsd = n => {
+    if (!Number.isFinite(n)) return '—';
+    const abs = Math.abs(n), sign = n < 0 ? '-' : '';
+    if (abs >= 1e9) return sign + '$' + (abs / 1e9).toFixed(2) + 'B';
+    if (abs >= 1e6) return sign + '$' + (abs / 1e6).toFixed(1) + 'M';
+    if (abs >= 1e3) return sign + '$' + (abs / 1e3).toFixed(0) + 'K';
+    return sign + '$' + abs.toLocaleString(undefined, {maximumFractionDigits: 0});
+  };
+  const fmtShares = n => Number.isFinite(n) && n > 0 ? n.toLocaleString(undefined, {maximumFractionDigits: 0}) : '—';
+  const fmtPrice = n => Number.isFinite(n) && n > 0 ? '$' + n.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—';
+
+  const cik = governance?.cik || '';
+  const companyName = governance?.company_name || ticker;
+  const edgarBrowse = cik
+    ? 'https://www.sec.gov/edgar/browse/?CIK=' + encodeURIComponent(cik)
+    : 'https://www.sec.gov/edgar/search/#/q=' + encodeURIComponent(ticker);
+  const proxyUrl = safeUrl(governance?.proxy?.url) || edgarBrowse;
+
+  const insiderList = Array.isArray(insiders) ? insiders : [];
+  const txRows = [];
+  let hasParsedTx = false;
+  for (const f of insiderList) {
+    const txs = Array.isArray(f.transactions) ? f.transactions : [];
+    if (txs.length) {
+      hasParsedTx = true;
+      for (const tx of txs) {
+        txRows.push({
+          date: tx.date || f.filed || '',
+          name: f.owner_name || f.reporting_owner || 'SEC Insider',
+          role: f.role || ('Form ' + f.form),
+          code: tx.code || '',
+          action: tx.action || ('Form ' + f.form),
+          openMarket: Boolean(tx.open_market),
+          shares: tx.shares,
+          price: tx.price,
+          value: tx.value,
+          url: f.url || edgarBrowse,
+          form: f.form || '4',
+        });
+      }
+    } else {
+      txRows.push({
+        date: f.filed || '',
+        name: f.owner_name || f.reporting_owner || ('Form ' + (f.form || '4') + ' Filing'),
+        role: f.role || (f.accession ? 'Accession ' + f.accession : 'SEC Insider Filing'),
+        code: '',
+        action: 'Form ' + (f.form || '4'),
+        openMarket: false,
+        shares: null,
+        price: null,
+        value: null,
+        url: f.url || edgarBrowse,
+        form: f.form || '4',
+      });
+    }
+  }
+
+  const openBuys = txRows.filter(r => r.code === 'P');
+  const openSales = txRows.filter(r => r.code === 'S');
+  const buyTotal = openBuys.reduce((s, r) => s + (Number.isFinite(r.value) ? r.value : 0), 0);
+  const sellTotal = openSales.reduce((s, r) => s + (Number.isFinite(r.value) ? r.value : 0), 0);
+  const netValue = buyTotal - sellTotal;
+
+  const insiderCardVal = hasParsedTx
+    ? openBuys.length + ' Buy' + (openBuys.length === 1 ? '' : 's') + ' · ' + openSales.length + ' Sale' + (openSales.length === 1 ? '' : 's')
+    : (insiderList.length ? insiderList.length + ' Filing' + (insiderList.length === 1 ? '' : 's') : 'None (12m)');
+  const insiderCardSub = hasParsedTx
+    ? ((openBuys.length || openSales.length)
+        ? ((netValue >= 0 ? '+' : '') + fmtUsd(netValue) + ' net open-market')
+        : ('No open-market trades in recent ' + Math.min(15, insiderList.length) + ' Form 4s'))
+    : 'Forms 3/4/5 in last 12m';
+  const insiderTone = hasParsedTx && (openBuys.length || openSales.length)
+    ? (netValue > 0 ? 'gov-good' : netValue < 0 ? 'gov-bad' : '')
+    : '';
+
+  const proxyDate = governance?.proxy?.filed || 'Search EDGAR';
+  const buybackVal = buybacks?.reported && Number.isFinite(buybacks.value) ? fmtUsd(buybacks.value) : 'None reported';
+  const buybackSub = buybacks?.reported && buybacks.end ? 'FY ended ' + buybacks.end : 'Latest 10-K';
+  const gov8kCount = Number.isFinite(governance?.governance_8k_count) ? governance.governance_8k_count : 0;
+
+  let activeTab = 'insiders';
+  let filterMode = hasParsedTx && (openBuys.length || openSales.length) ? 'open' : 'all';
+  let highlightedPerson = null;
+
+  const summaryGrid = el('div', {className: 'insights'}, [
+    el('div', {className: 'insight'}, [
+      el('small', {text: 'Open-market insiders (12m)'}),
+      el('strong', {className: insiderTone, text: insiderCardVal}),
+      el('small', {text: insiderCardSub}),
+    ]),
+    el('div', {className: 'insight'}, [
+      el('small', {text: 'Latest Proxy (DEF 14A)'}),
+      el('strong', {}, [extLink(proxyDate, proxyUrl, '') || proxyDate]),
+      el('small', {text: 'Board, pay & executive bios'}),
+    ]),
+    el('div', {className: 'insight'}, [
+      el('small', {text: 'Share buybacks (FY)'}),
+      el('strong', {text: buybackVal}),
+      el('small', {text: buybackSub}),
+    ]),
+    el('div', {className: 'insight'}, [
+      el('small', {text: 'Governance 8-Ks (12m)'}),
+      el('strong', {text: gov8kCount + ' Filing' + (gov8kCount === 1 ? '' : 's')}),
+      el('small', {text: gov8kCount ? 'Officer, bylaw or vote updates' : 'No officer/bylaw 8-Ks found'}),
+    ]),
+  ]);
+
+  const tabDefs = [
+    ['insiders', 'Insider Trading (Form 4)'],
+    ['bios', 'CEO & Board Bios'],
+    ['filings', 'Governance Filings (SEC)'],
+  ];
+  const tabButtons = {};
+  const tabPanels = {};
+
+  const activateTab = id => {
+    activeTab = id;
+    for (const [key] of tabDefs) {
+      const active = key === id;
+      tabButtons[key].setAttribute('aria-selected', active ? 'true' : 'false');
+      tabButtons[key].tabIndex = active ? 0 : -1;
+      tabPanels[key].hidden = !active;
+    }
+  };
+
+  const tabList = el('div', {className: 'gov-tabs', role: 'tablist', 'aria-label': 'Governance and insider sections'}, tabDefs.map(([id, label], idx) => {
+    const btn = el('button', {
+      type: 'button',
+      className: 'gov-tab',
+      role: 'tab',
+      id: 'gov-tab-' + id,
+      'aria-controls': 'gov-panel-' + id,
+      'aria-selected': id === activeTab ? 'true' : 'false',
+      tabindex: id === activeTab ? '0' : '-1',
+      text: label,
+      onClick: () => activateTab(id),
+      onKeydown: e => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
+          activateTab(tabDefs[next][0]);
+          tabButtons[tabDefs[next][0]].focus();
+        }
+      },
+    });
+    tabButtons[id] = btn;
+    return btn;
+  }));
+
+  // Panel 1: Insiders
+  const insidersPanel = el('div', {id: 'gov-panel-insiders', role: 'tabpanel', 'aria-labelledby': 'gov-tab-insiders'});
+  const renderInsidersPanel = () => {
+    insidersPanel.textContent = '';
+    const rows = filterMode === 'open' ? txRows.filter(r => r.openMarket) : txRows.slice(0, 30);
+    if (hasParsedTx) {
+      const openBtn = el('button', {
+        type: 'button', className: 'gov-filter', 'aria-pressed': filterMode === 'open' ? 'true' : 'false',
+        text: 'Open-market buys & sells (' + (openBuys.length + openSales.length) + ')',
+        onClick: () => { filterMode = 'open'; renderInsidersPanel(); },
+      });
+      const allBtn = el('button', {
+        type: 'button', className: 'gov-filter', 'aria-pressed': filterMode === 'all' ? 'true' : 'false',
+        text: 'All Form 4/5 filings (' + txRows.length + ')',
+        onClick: () => { filterMode = 'all'; renderInsidersPanel(); },
+      });
+      insidersPanel.append(el('div', {className: 'gov-filters'}, [
+        el('div', {className: 'gov-filter-group'}, [openBtn, allBtn]),
+        el('small', {className: 'gov-note', text: 'Parsed from the 15 most recent Form 4 XML filings (last 12m)'}),
+      ]));
+    }
+    if (!rows.length) {
+      insidersPanel.append(el('div', {className: 'gov-empty'}, [
+        txRows.length
+          ? 'No open-market buys or sales found in the parsed Form 4 filings. Switch to "All Form 4/5 filings" to view grants, awards, or tax withholdings.'
+          : 'No SEC Form 3, 4, or 5 insider filings found for ' + ticker + ' in the last 12 months.',
+      ]));
+      return;
+    }
+    const table = el('table', {className: 'gov-table'});
+    const thead = el('thead', {}, [el('tr', {}, [
+      el('th', {text: 'Date'}),
+      el('th', {className: 'gov-text', text: 'Insider & Role'}),
+      el('th', {className: 'gov-text', text: 'Action'}),
+      el('th', {text: 'Shares'}),
+      el('th', {text: 'Price'}),
+      el('th', {text: 'Value'}),
+      el('th', {text: 'Filing'}),
+    ])]);
+    const tbody = el('tbody', {}, rows.map(r => {
+      const pillCls = r.code === 'P' ? 'gov-pill gov-pill-buy' : r.code === 'S' ? 'gov-pill gov-pill-sell' : 'gov-pill';
+      const personCell = el('td', {className: 'gov-text'}, [
+        governance?.people?.length
+          ? el('button', {
+              type: 'button', className: 'gov-name-btn', text: r.name,
+              onClick: () => { highlightedPerson = r.name; renderBiosPanel(); activateTab('bios'); },
+            })
+          : el('strong', {text: r.name}),
+        el('span', {className: 'gov-role', text: r.role}),
+      ]);
+      return el('tr', {}, [
+        el('td', {text: r.date || '—'}),
+        personCell,
+        el('td', {className: 'gov-text'}, [el('span', {className: pillCls, text: r.code ? r.action + ' (' + r.code + ')' : r.action})]),
+        el('td', {text: fmtShares(r.shares)}),
+        el('td', {text: fmtPrice(r.price)}),
+        el('td', {text: Number.isFinite(r.value) && r.value > 0 ? fmtUsd(r.value) : '—'}),
+        el('td', {}, [extLink('Form ' + r.form + ' ↗', r.url, '') || '—']),
+      ]);
+    }));
+    table.append(thead, tbody);
+    insidersPanel.append(el('div', {className: 'gov-table-wrap'}, [table]));
+    insidersPanel.append(el('p', {className: 'gov-note', text: 'Open-market buys (code P) and sales (code S) reflect discretionary trades; grants (A), exercises (M), and tax withholdings (F) are routine compensation events.'}));
+  };
+
+  // Panel 2: CEO & Board Bios
+  const biosPanel = el('div', {id: 'gov-panel-bios', role: 'tabpanel', 'aria-labelledby': 'gov-tab-bios', hidden: true});
+  const renderBiosPanel = () => {
+    biosPanel.textContent = '';
+    const people = Array.isArray(governance?.people) ? governance.people : [];
+    if (people.length) {
+      biosPanel.append(el('div', {className: 'gov-grid'}, people.map(p => {
+        const tag = p.is_officer && p.is_director ? 'Executive · Board' : p.is_officer ? 'Executive' : p.is_director ? 'Board Member' : p.is_ten_percent_owner ? '10% Owner' : 'Insider';
+        let activityText = 'No open-market trades (12m)', activityCls = '';
+        if (p.buys_count && p.sales_count) {
+          activityText = p.buys_count + ' buy (' + fmtUsd(p.buys_value) + ') · ' + p.sales_count + ' sale (' + fmtUsd(p.sales_value) + ')';
+          activityCls = p.buys_value >= p.sales_value ? 'gov-good' : 'gov-bad';
+        } else if (p.buys_count) {
+          activityText = 'Bought ' + fmtUsd(p.buys_value) + ' (' + p.buys_count + ')';
+          activityCls = 'gov-good';
+        } else if (p.sales_count) {
+          activityText = 'Sold ' + fmtUsd(p.sales_value) + ' (' + p.sales_count + ')';
+          activityCls = 'gov-bad';
+        }
+        const secPersonUrl = p.owner_cik
+          ? 'https://www.sec.gov/edgar/browse/?CIK=' + encodeURIComponent(p.owner_cik)
+          : 'https://www.sec.gov/edgar/search/#/q=' + encodeURIComponent('"' + (p.raw_name || p.name) + '"') + '&forms=4';
+        const webBioUrl = 'https://www.google.com/search?q=' + encodeURIComponent('"' + p.name + '" "' + companyName + '" biography');
+        const liUrl = 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(p.name + ' ' + companyName);
+        return el('div', {className: 'gov-person' + (highlightedPerson === p.name ? ' is-highlight' : '')}, [
+          el('div', {className: 'gov-person-head'}, [
+            el('div', {}, [
+              el('div', {className: 'gov-person-name', text: p.name}),
+              el('span', {className: 'gov-role', text: p.role || tag}),
+            ]),
+            el('span', {className: 'gov-pill', text: tag}),
+          ]),
+          el('div', {className: 'gov-person-meta'}, [
+            el('span', {text: p.latest_date ? 'Latest Form 4: ' + p.latest_date : 'SEC Reporting Insider'}),
+            el('strong', {className: activityCls, text: activityText}),
+          ]),
+          el('div', {className: 'gov-links'}, [
+            extLink('DEF 14A Bio ↗', proxyUrl),
+            extLink('SEC Form 4s ↗', secPersonUrl),
+            extLink('Web Bio ↗', webBioUrl),
+            extLink('LinkedIn ↗', liUrl),
+          ]),
+        ]);
+      })));
+    } else {
+      biosPanel.append(el('div', {className: 'gov-empty', text: 'No individual officer or director Form 4 XMLs were parsed for ' + ticker + '. Use the official links below to view complete CEO and board biographies in the Proxy Statement (DEF 14A) or Yahoo Finance Profile.'}));
+    }
+    const dirLinks = [
+      governance?.proxy?.url ? extLink('Latest DEF 14A Proxy ↗', governance.proxy.url) : null,
+      extLink('SEC EDGAR Filings ↗', edgarBrowse),
+      extLink('Yahoo Profile & Pay ↗', 'https://finance.yahoo.com/quote/' + encodeURIComponent(ticker) + '/profile/'),
+      extLink('Company IR Board ↗', 'https://www.google.com/search?q=' + encodeURIComponent(companyName + ' investor relations board of directors')),
+      governance?.website ? extLink('Company Website ↗', governance.website) : null,
+    ].filter(Boolean);
+    biosPanel.append(el('div', {className: 'gov-dir'}, [
+      el('div', {}, [
+        el('strong', {text: 'Full Leadership & Governance Directory'}),
+        el('div', {className: 'gov-role', text: 'SEC requires complete biographies, ages, pay, and other board seats for every director and executive in the annual DEF 14A Proxy.'}),
+      ]),
+      el('div', {className: 'gov-filter-group'}, dirLinks),
+    ]));
+  };
+
+  // Panel 3: Governance Filings
+  const filingsPanel = el('div', {id: 'gov-panel-filings', role: 'tabpanel', 'aria-labelledby': 'gov-tab-filings', hidden: true});
+  const filings = Array.isArray(governance?.filings) && governance.filings.length
+    ? governance.filings
+    : [
+        {form: 'DEF 14A', filed: '', title: 'Annual Proxy Statement (Search SEC EDGAR)', description: 'Official biographies for CEO and board members, independence, executive pay, and voting structure.', url: edgarBrowse},
+        {form: '10-K', filed: '', title: 'Annual Report (Search SEC EDGAR)', description: 'Item 10 (Directors, Executive Officers & Corporate Governance) and Item 12 (Management Ownership).', url: edgarBrowse},
+      ];
+  for (const f of filings) {
+    filingsPanel.append(el('div', {className: 'gov-filing'}, [
+      el('div', {}, [
+        el('div', {}, [
+          el('span', {className: 'gov-form-badge', text: f.form || 'SEC'}),
+          el('strong', {text: f.title || f.form || 'SEC Filing'}),
+          f.filed ? el('span', {className: 'gov-role', style: 'display:inline;margin-left:8px', text: '· Filed ' + f.filed}) : null,
+        ]),
+        f.description ? el('p', {className: 'gov-note', text: f.description}) : null,
+      ]),
+      extLink('Open on SEC ↗', f.url || edgarBrowse),
+    ]));
+  }
+
+  tabPanels.insiders = insidersPanel;
+  tabPanels.bios = biosPanel;
+  tabPanels.filings = filingsPanel;
+  renderInsidersPanel();
+  renderBiosPanel();
+
+  host.textContent = '';
+  host.append(
+    el('h2', {text: 'Governance, Leadership & Insiders'}),
+    el('p', {className: 'gov-sub', text: 'SEC Form 4 insider activity, executive & board bio links, proxy filings (DEF 14A), and buybacks for ' + companyName + '.'}),
+    summaryGrid,
+    tabList,
+    insidersPanel,
+    biosPanel,
+    filingsPanel,
+  );
+  host.hidden = false;
 }
 loadFinancials();
 </script></body></html>
