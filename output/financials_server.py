@@ -3,12 +3,29 @@ import json
 import os
 import re
 import time
+import xml.etree.ElementTree as ET
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 ORIGIN = os.getenv("SCREENER_ORIGIN", "https://11mmac.github.io")
+FORM4_CODE_LABELS = {
+    "P": "Buy",
+    "S": "Sale",
+    "A": "Grant",
+    "F": "Tax Withheld",
+    "M": "Option/RSU Exercise",
+    "G": "Gift",
+    "D": "Disposition to Issuer",
+    "C": "Conversion",
+    "J": "Other",
+}
+GOVERNANCE_8K_ITEMS = {
+    "5.02": "Officer / Director Change",
+    "5.03": "Bylaws / Charter Amendment",
+    "5.07": "Shareholder Vote Results",
+}
 
 @lru_cache(maxsize=128)
 def sec_json(url, day):
@@ -16,26 +33,301 @@ def sec_json(url, day):
     with urlopen(request, timeout=20) as response:
         return json.load(response)
 
+@lru_cache(maxsize=512)
+def sec_text(url, day):
+    time.sleep(0.11)
+    request = Request(url, headers={"User-Agent": os.environ["SEC_USER_AGENT"]})
+    with urlopen(request, timeout=8) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+def lookup_cik(ticker, day):
+    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
+    return next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+
+def edgar_doc_url(cik, accession, primary_document):
+    if not cik or not accession or not primary_document:
+        return None
+    accn_nodash = accession.replace("-", "")
+    return f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accn_nodash}/{primary_document}"
+
+def format_person_name(raw_name):
+    name = (raw_name or "").strip()
+    if not name:
+        return ""
+    if name == name.upper() and "," not in name:
+        parts = name.split()
+        if len(parts) >= 2 and not any(w in parts for w in ("LLC", "LP", "INC", "CORP", "TRUST", "FUND", "PARTNERS", "CAPITAL", "MANAGEMENT", "HOLDINGS")):
+            reordered = parts[1:] + [parts[0]]
+            return " ".join(p.title() if len(p) > 1 else p.upper() + "." for p in reordered)
+        return " ".join(p.title() for p in parts)
+    return name
+
+def _xml_text(node, path):
+    found = node.find(path) if node is not None else None
+    return found.text.strip() if found is not None and found.text else ""
+
+def _xml_flag(node, path):
+    return _xml_text(node, path).lower() in ("1", "true", "yes")
+
+def parse_form4_xml(cik, accession, primary_document, day):
+    if not primary_document:
+        return None
+    raw_doc = primary_document.split("/")[-1]
+    if not raw_doc.lower().endswith(".xml"):
+        return None
+    xml_url = edgar_doc_url(cik, accession, raw_doc)
+    xml_body = sec_text(xml_url, day)
+    root = ET.fromstring(xml_body)
+    owner = root.find("reportingOwner")
+    raw_name = _xml_text(owner, "reportingOwnerId/rptOwnerName")
+    owner_cik = _xml_text(owner, "reportingOwnerId/rptOwnerCik")
+    is_director = _xml_flag(owner, "reportingOwnerRelationship/isDirector")
+    is_officer = _xml_flag(owner, "reportingOwnerRelationship/isOfficer")
+    is_ten_pct = _xml_flag(owner, "reportingOwnerRelationship/isTenPercentOwner")
+    officer_title = _xml_text(owner, "reportingOwnerRelationship/officerTitle")
+    if officer_title:
+        role = officer_title
+    elif is_director and is_ten_pct:
+        role = "Director · 10% Owner"
+    elif is_director:
+        role = "Director"
+    elif is_ten_pct:
+        role = "10% Owner"
+    elif is_officer:
+        role = "Officer"
+    else:
+        role = "Insider"
+
+    grouped = {}
+    for tx in root.findall("nonDerivativeTable/nonDerivativeTransaction"):
+        tx_date = _xml_text(tx, "transactionDate/value")
+        code = _xml_text(tx, "transactionCoding/transactionCode").upper()
+        acq_disp = _xml_text(tx, "transactionAmounts/transactionAcquiredDisposedCode/value").upper()
+        shares_str = _xml_text(tx, "transactionAmounts/transactionShares/value")
+        price_str = _xml_text(tx, "transactionAmounts/transactionPricePerShare/value")
+        try:
+            shares = float(shares_str) if shares_str else 0.0
+        except ValueError:
+            shares = 0.0
+        try:
+            price = float(price_str) if price_str else None
+        except ValueError:
+            price = None
+        if not code and shares == 0.0:
+            continue
+        key = (tx_date, code, acq_disp)
+        entry = grouped.setdefault(key, {"shares": 0.0, "priced_shares": 0.0, "value": 0.0, "has_price": False})
+        entry["shares"] += shares
+        if price is not None:
+            entry["has_price"] = True
+            entry["priced_shares"] += shares
+            entry["value"] += shares * price
+
+    transactions = []
+    for (tx_date, code, acq_disp), agg in grouped.items():
+        avg_price = (agg["value"] / agg["priced_shares"]) if agg["has_price"] and agg["priced_shares"] > 0 else None
+        total_value = round(agg["value"], 2) if agg["has_price"] else None
+        transactions.append({
+            "date": tx_date,
+            "code": code,
+            "action": FORM4_CODE_LABELS.get(code, code or "Filing"),
+            "open_market": code in ("P", "S"),
+            "acquired_disposed": acq_disp,
+            "shares": round(agg["shares"], 4),
+            "price": round(avg_price, 4) if avg_price is not None else None,
+            "value": total_value,
+        })
+    return {
+        "raw_name": raw_name,
+        "owner_name": format_person_name(raw_name),
+        "owner_cik": owner_cik,
+        "role": role,
+        "is_director": is_director,
+        "is_officer": is_officer,
+        "is_ten_percent_owner": is_ten_pct,
+        "transactions": transactions,
+    }
+
 def insider_activity(ticker):
     day = int(time.time() // 86400)
-    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
-    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    cik = lookup_cik(ticker, day)
     if cik is None:
         return []
     data = sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", day)
     recent = data.get("filings", {}).get("recent", {})
     cutoff = time.time() - 365 * 86400
     out = []
+    parsed_count = 0
+    deadline = time.time() + 10.0
     for i, form in enumerate(recent.get("form", [])):
-        if form not in ("3", "4", "5"):
+        if form not in ("3", "4", "5", "4/A"):
             continue
         filed = recent.get("filingDate", [])[i]
         if time.mktime(time.strptime(filed, "%Y-%m-%d")) < cutoff:
             continue
-        out.append({"form": form, "filed": filed, "accession": recent.get("accessionNumber", [])[i],
-                    "reporting_owner": recent.get("reportingOwnerName", [])[i] if i < len(recent.get("reportingOwnerName", [])) else None,
-                    "primary_document": recent.get("primaryDocument", [])[i]})
-    return out[:100]
+        accession = recent.get("accessionNumber", [])[i]
+        primary_document = recent.get("primaryDocument", [])[i]
+        item = {
+            "form": form,
+            "filed": filed,
+            "accession": accession,
+            "reporting_owner": None,
+            "primary_document": primary_document,
+            "url": edgar_doc_url(cik, accession, primary_document),
+            "transactions": [],
+        }
+        if form in ("4", "4/A") and parsed_count < 15 and time.time() < deadline:
+            try:
+                parsed = parse_form4_xml(cik, accession, primary_document, day)
+                if parsed:
+                    item["reporting_owner"] = parsed["owner_name"] or None
+                    item.update(parsed)
+                    parsed_count += 1
+            except Exception:
+                pass
+        out.append(item)
+        if len(out) >= 100:
+            break
+    return out
+
+def governance_profile(ticker, insiders):
+    day = int(time.time() // 86400)
+    cik = lookup_cik(ticker, day)
+    if cik is None:
+        return {}
+    data = sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", day)
+    recent = data.get("filings", {}).get("recent", {})
+    forms = recent.get("form", [])
+    dates = recent.get("filingDate", [])
+    accessions = recent.get("accessionNumber", [])
+    docs = recent.get("primaryDocument", [])
+    items_col = recent.get("items", [])
+    cutoff = time.time() - 365 * 86400
+
+    proxy_filing = None
+    fallback_proxy = None
+    annual_filing = None
+    gov_8ks = []
+    fallback_8ks = []
+    for i, form in enumerate(forms):
+        filed = dates[i] if i < len(dates) else ""
+        accession = accessions[i] if i < len(accessions) else ""
+        doc = docs[i] if i < len(docs) else ""
+        url = edgar_doc_url(cik, accession, doc)
+        if not proxy_filing and form == "DEF 14A":
+            proxy_filing = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "title": "Annual Proxy Statement",
+                "description": "Official biographies for the CEO and all board members, director independence, executive pay, and voting structure.",
+            }
+        elif not fallback_proxy and form in ("PRE 14A", "DEF 14C"):
+            fallback_proxy = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "title": "Proxy / Information Statement",
+                "description": "Board of directors, executive officers, and corporate governance disclosures.",
+            }
+        elif not annual_filing and form in ("10-K", "10-K/A"):
+            annual_filing = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "title": "Annual Report",
+                "description": "Item 10 (Directors, Executive Officers & Corporate Governance) and Item 12 (Management Ownership).",
+            }
+        elif form in ("8-K", "8-K/A") and filed:
+            try:
+                is_recent = time.mktime(time.strptime(filed, "%Y-%m-%d")) >= cutoff
+            except ValueError:
+                is_recent = False
+            if not is_recent:
+                continue
+            raw_items = items_col[i] if i < len(items_col) else []
+            item_list = raw_items if isinstance(raw_items, list) else [x.strip() for x in str(raw_items).split(",") if x.strip()]
+            matched = [f"Item {code} ({GOVERNANCE_8K_ITEMS[code]})" for code in item_list if code in GOVERNANCE_8K_ITEMS]
+            entry = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "items": item_list,
+                "title": " · ".join(matched) if matched else "Current Report",
+                "description": "Material governance, leadership, or shareholder vote update." if matched else "Recent material company event.",
+            }
+            if matched and len(gov_8ks) < 5:
+                gov_8ks.append(entry)
+            elif len(fallback_8ks) < 3:
+                fallback_8ks.append(entry)
+
+    proxy_filing = proxy_filing or fallback_proxy
+    filings = [f for f in (proxy_filing, annual_filing) if f] + (gov_8ks if gov_8ks else fallback_8ks[:2])
+
+    people_map = {}
+    for filing in insiders or []:
+        name = filing.get("owner_name") or filing.get("reporting_owner")
+        if not name:
+            continue
+        key = filing.get("owner_cik") or name.lower()
+        person = people_map.setdefault(key, {
+            "name": name,
+            "raw_name": filing.get("raw_name") or name,
+            "owner_cik": filing.get("owner_cik") or "",
+            "role": filing.get("role") or "Insider",
+            "is_director": bool(filing.get("is_director")),
+            "is_officer": bool(filing.get("is_officer")),
+            "is_ten_percent_owner": bool(filing.get("is_ten_percent_owner")),
+            "buys_count": 0,
+            "buys_value": 0.0,
+            "sales_count": 0,
+            "sales_value": 0.0,
+            "latest_date": filing.get("filed") or "",
+        })
+        if filing.get("role") and person["role"] in ("Insider", "Officer", "Director") and filing["role"] != person["role"]:
+            person["role"] = filing["role"]
+        person["is_director"] = person["is_director"] or bool(filing.get("is_director"))
+        person["is_officer"] = person["is_officer"] or bool(filing.get("is_officer"))
+        person["is_ten_percent_owner"] = person["is_ten_percent_owner"] or bool(filing.get("is_ten_percent_owner"))
+        if (filing.get("filed") or "") > person["latest_date"]:
+            person["latest_date"] = filing.get("filed") or ""
+        for tx in filing.get("transactions") or []:
+            if tx.get("code") == "P":
+                person["buys_count"] += 1
+                person["buys_value"] = round(person["buys_value"] + (tx.get("value") or 0.0), 2)
+            elif tx.get("code") == "S":
+                person["sales_count"] += 1
+                person["sales_value"] = round(person["sales_value"] + (tx.get("value") or 0.0), 2)
+
+    def person_rank(p):
+        role_low = (p.get("role") or "").lower()
+        if "chief executive" in role_low or re.search(r"\bceo\b", role_low):
+            return (0, p["name"])
+        if "chair" in role_low or "president" in role_low or "chief financial" in role_low or re.search(r"\bcfo\b", role_low):
+            return (1, p["name"])
+        if p.get("is_officer"):
+            return (2, p["name"])
+        if p.get("is_director"):
+            return (3, p["name"])
+        return (4, p["name"])
+
+    people = sorted(people_map.values(), key=person_rank)
+    return {
+        "cik": f"{int(cik):010d}",
+        "cik_num": int(cik),
+        "company_name": data.get("name") or ticker,
+        "website": data.get("website") or data.get("investorWebsite") or "",
+        "state_of_incorporation": data.get("stateOfIncorporation") or "",
+        "sic_description": data.get("sicDescription") or "",
+        "proxy": proxy_filing,
+        "governance_8k_count": len(gov_8ks),
+        "filings": filings,
+        "people": people,
+    }
 
 def buyback_activity(ticker):
     facts = statements(ticker)
@@ -115,7 +407,17 @@ class Handler(BaseHTTPRequestHandler):
                 summary_data = sec_summary(ticker)
             except Exception:
                 summary_data = {}
-            status, data = 200, {"statements": statement_data, "summary": summary_data, "insiders": insider_data, "buybacks": buyback_data}
+            try:
+                governance_data = governance_profile(ticker, insider_data)
+            except Exception:
+                governance_data = {}
+            status, data = 200, {
+                "statements": statement_data,
+                "summary": summary_data,
+                "insiders": insider_data,
+                "buybacks": buyback_data,
+                "governance": governance_data,
+            }
         except LookupError:
             status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
