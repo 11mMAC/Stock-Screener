@@ -56,8 +56,25 @@ li{padding:5px 0}
 .gov-form-badge{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--accent);color:#fff;font-size:.78rem;font-weight:750;margin-right:8px}
 .gov-note{color:var(--muted);font-size:.88rem;margin:10px 0 0}
 .gov-empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);background:#fbfdfd;font-size:.94rem}
-@media(max-width:800px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights{grid-template-columns:1fr}}
-</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="insights" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div class="card"><h2>Questions to answer</h2><ul><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul></div></main><script>
+.company-meta{color:var(--muted);margin:-18px 0 22px;font-size:1rem}
+.valuation-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0 14px}
+.valuation-strip .insight{background:#eef6f5;border-color:#c6e2de}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.check-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:.84rem;font-weight:650;border:1px solid var(--line);background:var(--wash);color:var(--muted)}
+.check-pass{color:#146c3a;border-color:#a5d8bc;background:#effaf3}
+.check-warn{color:#9a5b00;border-color:#ecd19a;background:#fff9eb}
+.check-fail{color:#b42323;border-color:#ebb2b2;background:#fdf2f2}
+.notes-grid{display:grid;gap:14px;margin-top:12px}
+.notes-field label{display:block;font-weight:650;margin-bottom:6px;font-size:.96rem}
+.notes-field textarea{display:block;width:100%;padding:11px 13px;font:inherit;border:1px solid var(--line);border-radius:10px;background:#fbfdfd;color:var(--ink);resize:vertical}
+.notes-field textarea:focus{outline:2px solid var(--accent);border-color:var(--accent);background:#fff}
+.notes-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
+.notes-btn{padding:10px 18px;font:700 .98rem system-ui,-apple-system,Segoe UI,sans-serif;background:var(--accent);color:#fff;border:0;border-radius:9px;cursor:pointer}
+.notes-btn:hover{background:var(--accent-dark)}
+.notes-prompts{margin:0 0 14px;padding-left:20px;color:var(--muted);font-size:.93rem}
+@media(max-width:1000px){.valuation-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}.valuation-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights,.valuation-strip{grid-template-columns:1fr}}
+</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><p id="companyMeta" class="company-meta" hidden></p><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="valuation" class="valuation-strip" hidden></div><div id="qualityChecks" class="checks" hidden></div><div id="insights" class="insights" hidden></div><div id="safety" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div id="thesisCard" class="card"><h2>Thesis &amp; Notes</h2><ul class="notes-prompts"><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul><div class="notes-grid"><div class="notes-field"><label for="ddThesis">Investment thesis</label><textarea id="ddThesis" rows="4" placeholder="Why might you buy this company? What could invalidate the thesis?"></textarea></div><div class="notes-field"><label for="ddBuy">Buy conditions</label><textarea id="ddBuy" rows="2" placeholder="What price, valuation, or catalyst would justify entry?"></textarea></div><div class="notes-field"><label for="ddSell">Sell conditions</label><textarea id="ddSell" rows="2" placeholder="What would trigger an exit?"></textarea></div></div><div class="notes-actions"><button id="ddSaveNotes" type="button" class="notes-btn">Save notes</button><span id="ddNotesStatus" class="gov-role">Synced with your Notes page</span></div></div></main><script>
 const ticker = new URLSearchParams(location.search).get('ticker');
 const message = document.getElementById('status');
 async function loadFinancials() {
@@ -85,8 +102,14 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, insiders = [], buybacks = {}, governance = {}} = await response.json();
+    const {statements, insiders = [], buybacks = {}, governance = {}, quote = {}} = await response.json();
     const ANNUAL_FORMS = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'];
+    const metaEl = document.getElementById('companyMeta');
+    const metaParts = [governance?.company_name, quote?.exchange, quote?.sector, quote?.industry].filter(Boolean);
+    if (metaParts.length && metaEl) {
+      metaEl.textContent = metaParts.join(' · ');
+      metaEl.hidden = false;
+    }
     const detectCurrency = stmts => {
       const probeTags = ['Assets', 'Liabilities', 'StockholdersEquity', 'EquityAttributableToOwnersOfParent', 'Equity', 'NetIncomeLoss', 'ProfitLoss'];
       for (const tag of probeTags) {
@@ -106,51 +129,138 @@ async function loadFinancials() {
     };
     const currency = detectCurrency(statements);
     document.getElementById('summary').textContent = 'Annual SEC filing data for ' + ticker + ' in ' + currency + ' millions.';
+    const collectSeries = (tags, unit, isDuration, sumClasses = false) => {
+      const values = new Map();
+      for (const tag of tags) {
+        const byEnd = new Map();
+        for (const fact of statements?.[tag]?.units?.[unit] ?? []) {
+          if (!ANNUAL_FORMS.includes(fact.form) || !fact.end || !Number.isFinite(fact.val)) continue;
+          if (isDuration) {
+            const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
+            if (!(duration >= 340 && duration <= 385)) continue;
+          } else if (fact.start) {
+            continue;
+          }
+          if (!byEnd.has(fact.end)) byEnd.set(fact.end, []);
+          byEnd.get(fact.end).push(fact);
+        }
+        for (const [end, list] of byEnd) {
+          if (values.has(end)) continue;
+          list.sort((a, b) => (b.filed || '').localeCompare(a.filed || ''));
+          const newest = list[0];
+          if (sumClasses) {
+            const sameFiling = list.filter(f => newest.accn ? f.accn === newest.accn : (f.filed || '') === (newest.filed || ''));
+            values.set(end, {val: sameFiling.reduce((t, f) => t + f.val, 0), filed: newest.filed, end});
+          } else {
+            values.set(end, newest);
+          }
+        }
+      }
+      return values;
+    };
     const groups = {
       'Balance sheet': [
-        ['Total assets', ['Assets']],
-        ['Total liabilities', ['Liabilities']],
-        ['Equity', ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'EquityAttributableToOwnersOfParent', 'Equity']],
+        {label: 'Total assets', tags: ['Assets'], core: true},
+        {label: 'Total liabilities', tags: ['Liabilities'], core: true},
+        {label: 'Equity', tags: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'EquityAttributableToOwnersOfParent', 'Equity'], core: true},
+        {label: 'Cash & equivalents', tags: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'CashAndDueFromBanks', 'CashAndBalancesWithCentralBanks', 'CashAndCashEquivalents']},
+        {label: 'Total debt', tags: ['LongTermDebtAndCapitalLeaseObligations', 'DebtAndCapitalLeaseObligations', 'LongTermDebt', 'DebtLongtermAndShorttermCombinedAmount', 'DebtInstrumentCarryingAmount', 'Borrowings']},
       ],
       'Income statement': [
-        ['Net interest income', ['NetInterestIncome', 'InterestIncomeExpenseNet', 'NetInterestIncomeAfterProvisionForLoanLoss']],
-        ['Operating income', ['OperatingIncomeLoss', 'ProfitLossFromOperatingActivities', 'ProfitLossBeforeTax']],
-        ['Net income', ['NetIncomeLoss', 'ProfitLossAttributableToOwnersOfParent', 'ProfitLoss']],
+        {label: 'Revenue', tags: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'Revenue']},
+        {label: 'Net interest income', tags: ['NetInterestIncome', 'InterestIncomeExpenseNet', 'NetInterestIncomeAfterProvisionForLoanLoss'], core: true},
+        {label: 'Operating income', tags: ['OperatingIncomeLoss', 'ProfitLossFromOperatingActivities', 'ProfitLossBeforeTax'], core: true},
+        {label: 'Net income', tags: ['NetIncomeLoss', 'ProfitLossAttributableToOwnersOfParent', 'ProfitLoss'], core: true},
       ],
       'Cash-flow statement': [
-        ['Operating cash flow', ['NetCashProvidedByUsedInOperatingActivities', 'CashFlowsFromUsedInOperatingActivities']],
-        ['Investing cash flow', ['NetCashProvidedByUsedInInvestingActivities', 'CashFlowsFromUsedInInvestingActivities']],
-        ['Financing cash flow', ['NetCashProvidedByUsedInFinancingActivities', 'CashFlowsFromUsedInFinancingActivities']],
+        {label: 'Operating cash flow', tags: ['NetCashProvidedByUsedInOperatingActivities', 'CashFlowsFromUsedInOperatingActivities'], core: true},
+        {label: 'CapEx', tags: ['PaymentsToAcquirePropertyPlantAndEquipment', 'CapitalExpendituresIncurredButNotYetPaid', 'PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities', 'PaymentsToAcquireProductiveAssets'], abs: true},
+        {label: 'Investing cash flow', tags: ['NetCashProvidedByUsedInInvestingActivities', 'CashFlowsFromUsedInInvestingActivities'], core: true},
+        {label: 'Financing cash flow', tags: ['NetCashProvidedByUsedInFinancingActivities', 'CashFlowsFromUsedInFinancingActivities'], core: true},
+        {label: 'Dividends paid', tags: ['PaymentsOfDividends', 'PaymentsOfOrdinaryDividends', 'PaymentsOfDividendsCommonStock', 'DividendsCommonStockCash', 'DividendsPaid', 'DividendsPaidClassifiedAsFinancingActivities', 'DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities'], abs: true},
       ],
     };
+    const sharesMap = collectSeries(['CommonStockSharesOutstanding', 'NumberOfSharesIssued', 'NumberOfSharesOutstanding'], 'shares', false, true);
+    const weightedSharesMap = collectSeries(['WeightedAverageNumberOfSharesOutstandingBasic', 'WeightedAverageShares', 'AdjustedWeightedAverageShares'], 'shares', true, false);
+    for (const [end, fact] of weightedSharesMap) {
+      if (!sharesMap.has(end) || !(sharesMap.get(end).val > 0)) sharesMap.set(end, fact);
+    }
+    const prefMap = collectSeries(['PreferredStockValue'], currency, false, true);
+    const interestExpMap = collectSeries(['InterestExpense', 'InterestExpenseDebt', 'InterestExpenseNonoperating', 'FinanceCosts'], currency, true, false);
+    const ltDebtNonCurrent = collectSeries(['LongTermDebtNoncurrent', 'NoncurrentPortionOfNoncurrentBorrowings'], currency, false, false);
+    const stDebt = collectSeries(['DebtCurrent', 'ShortTermBorrowings', 'LongTermDebtCurrent', 'CurrentPortionOfLongtermBorrowings'], currency, false, false);
+
     const output = document.getElementById('financials');
     const allRows = {};
+    const extraMaps = {shares: sharesMap, preferred: prefMap, interestExpense: interestExpMap};
     for (const [name, metrics] of Object.entries(groups)) {
+      const isDuration = name !== 'Balance sheet';
+      const rows = [];
+      for (const spec of metrics) {
+        const values = collectSeries(spec.tags, currency, isDuration, false);
+        if (spec.label === 'Total debt') {
+          for (const [end, lt] of ltDebtNonCurrent) {
+            if (!values.has(end)) values.set(end, {val: lt.val + (stDebt.get(end)?.val || 0), filed: lt.filed, end});
+          }
+        }
+        if (spec.abs) {
+          for (const [end, fact] of values) values.set(end, {...fact, val: Math.abs(fact.val)});
+        }
+        if (spec.core || values.size > 0) rows.push([spec.label, values, spec.kind || 'millions']);
+      }
+      if (name === 'Balance sheet') {
+        if (sharesMap.size > 0) rows.push(['Shares outstanding (M)', sharesMap, 'sharesM']);
+        const eqMap = rows.find(([l]) => l === 'Equity')?.[1];
+        const bvpsMap = new Map();
+        if (eqMap) {
+          for (const [end, eqFact] of eqMap) {
+            const sh = sharesMap.get(end)?.val;
+            if (Number.isFinite(sh) && sh > 0) {
+              const pref = prefMap.get(end)?.val || 0;
+              bvpsMap.set(end, {val: (eqFact.val - pref) / sh, end});
+            }
+          }
+        }
+        if (bvpsMap.size > 0) rows.push(['Book value / share', bvpsMap, 'perShare']);
+        extraMaps.bvps = bvpsMap;
+      }
+      if (name === 'Income statement') {
+        const revMap = rows.find(([l]) => l === 'Revenue')?.[1];
+        const opMap = rows.find(([l]) => l === 'Operating income')?.[1];
+        const niMap = rows.find(([l]) => l === 'Net income')?.[1];
+        if (revMap && revMap.size > 0) {
+          const opMargin = new Map(), netMargin = new Map();
+          for (const [end, rv] of revMap) {
+            if (!rv.val) continue;
+            if (opMap?.has(end)) opMargin.set(end, {val: (opMap.get(end).val / rv.val) * 100, end});
+            if (niMap?.has(end)) netMargin.set(end, {val: (niMap.get(end).val / rv.val) * 100, end});
+          }
+          if (opMargin.size > 0) rows.push(['Operating margin', opMargin, 'pct']);
+          if (netMargin.size > 0) rows.push(['Net margin', netMargin, 'pct']);
+        }
+      }
+      if (name === 'Cash-flow statement') {
+        const ocfMap = rows.find(([l]) => l === 'Operating cash flow')?.[1];
+        const capexMap = rows.find(([l]) => l === 'CapEx')?.[1];
+        if (ocfMap && capexMap && capexMap.size > 0) {
+          const fcfMap = new Map();
+          for (const [end, ocf] of ocfMap) {
+            if (capexMap.has(end)) fcfMap.set(end, {val: ocf.val - Math.abs(capexMap.get(end).val), end});
+          }
+          if (fcfMap.size > 0) {
+            const capexIdx = rows.findIndex(([l]) => l === 'CapEx');
+            rows.splice(capexIdx + 1, 0, ['Free cash flow', fcfMap, 'millions']);
+            extraMaps.fcf = fcfMap;
+          }
+        }
+      }
+      allRows[name] = rows;
       const section = document.createElement('details');
       section.open = name === 'Balance sheet';
       const heading = document.createElement('summary');
       heading.textContent = name;
       section.append(heading);
       const table = document.createElement('table');
-      const rows = metrics.map(([label, tags]) => {
-        const values = new Map();
-        for (const tag of tags) {
-          const tagValues = new Map();
-          for (const fact of statements?.[tag]?.units?.[currency] ?? []) {
-            if (!ANNUAL_FORMS.includes(fact.form) || !fact.end || !Number.isFinite(fact.val)) continue;
-            if (name !== 'Balance sheet') {
-              const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
-              if (!(duration >= 340 && duration <= 385)) continue;
-            }
-            if (!tagValues.has(fact.end) || (fact.filed || '') >= (tagValues.get(fact.end).filed || '')) tagValues.set(fact.end, fact);
-          }
-          for (const [end, fact] of tagValues) {
-            if (!values.has(end)) values.set(end, fact);
-          }
-        }
-        return [label, values];
-      });
-      allRows[name] = rows;
       const dates = [...new Set(rows.flatMap(([, values]) => [...values.keys()]))].sort().reverse().slice(0, 5);
       const addRow = (label, values, header) => {
         const row = table.insertRow();
@@ -172,15 +282,19 @@ async function loadFinancials() {
         }
       };
       addRow('Line item', dates, true);
-      for (const [label, values] of rows) {
+      for (const [label, values, kind] of rows) {
         const display = dates.map((date, index) => {
           if (!values.has(date)) return '—';
-          const text = (values.get(date).val / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2});
+          const rawVal = values.get(date).val;
+          let text;
+          if (kind === 'pct') text = rawVal.toFixed(1) + '%';
+          else if (kind === 'perShare') text = rawVal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+          else text = (rawVal / 1e6).toLocaleString(undefined, {maximumFractionDigits: 2});
           const current = values.get(date);
           const prior = dates[index + 1] && values.get(dates[index + 1]);
           if (index < dates.length - 1 && current && prior && current.val !== prior.val) {
             const increased = current.val > prior.val;
-            const inverse = label === 'Operating income' || label === 'Total liabilities';
+            const inverse = label === 'Operating income' || label === 'Total liabilities' || label === 'Total debt' || label === 'Shares outstanding (M)' || label === 'CapEx';
             const isGood = inverse ? !increased : increased;
             return {text, arrow: increased ? '↑' : '↓', direction: isGood ? 'up' : 'down'};
           }
@@ -191,7 +305,8 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows, statements, currency, ANNUAL_FORMS);
+    const insightsMeta = renderInsights(allRows, statements, currency, ANNUAL_FORMS);
+    try { renderEnhancements(ticker, allRows, extraMaps, insightsMeta, quote, buybacks, insiders, governance, currency); } catch {}
     try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {}
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
@@ -263,7 +378,15 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
   insights.hidden = false;
   const series = [['Net income','var(--accent)'],['Equity','#5376d9'],['Operating cash flow','#d58b25']];
   const vals = series.flatMap(([label]) => dates.map(d => val(label,d)).filter(Number.isFinite));
-  if (!vals.length) return;
+  const meta = {
+    dates,
+    latest,
+    prior,
+    shares,
+    bookValueNum: Number.isFinite(commonEquity) && shares > 0 ? commonEquity / shares : null,
+    dividendsAbs: rawPayments != null ? Math.abs(rawPayments) : null,
+  };
+  if (!vals.length) return meta;
   const max=Math.max(...vals), min=Math.min(0,...vals), range=max-min||1, W=900,H=180,pad=24;
   const points = (label,color) => {
     const pts=dates.map((d,i)=>{const n=val(label,d); return Number.isFinite(n) ? ((pad+i*(W-2*pad)/Math.max(1,dates.length-1))+','+(H-pad-(n-min)/range*(H-2*pad))) : null}).filter(Boolean).join(' ');
@@ -274,6 +397,218 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
   const grid = [0,.5,1].map(p=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+(H-pad-p*(H-2*pad))+'" y2="'+(H-pad-p*(H-2*pad))+'" stroke="#d9e4e8"/>').join('');
   document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><p style="color:var(--muted);margin-top:-8px">'+currency+' millions · years run left to right from newest to oldest</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+grid+yLabels+xLabels+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
   document.getElementById('trend').hidden=false;
+  return meta;
+}
+function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, insiders, governance, currency) {
+  const findMap = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
+  const val = (label, date) => findMap(label)?.get(date)?.val;
+  const dates = meta?.dates || [];
+  const latest = meta?.latest;
+  const fmtCompact = (n, cur = currency) => {
+    if (!Number.isFinite(n)) return '—';
+    const symbols = {USD: '$', EUR: '€', GBP: '£', JPY: '¥'};
+    const prefix = symbols[cur] || (cur + ' ');
+    const abs = Math.abs(n), sign = n < 0 ? '-' : '';
+    if (abs >= 1e12) return sign + prefix + (abs / 1e12).toFixed(2) + 'T';
+    if (abs >= 1e9) return sign + prefix + (abs / 1e9).toFixed(2) + 'B';
+    if (abs >= 1e6) return sign + prefix + (abs / 1e6).toFixed(1) + 'M';
+    if (abs >= 1e3) return sign + prefix + (abs / 1e3).toFixed(0) + 'K';
+    return sign + prefix + abs.toLocaleString(undefined, {maximumFractionDigits: 0});
+  };
+  const mkCard = (label, main, sub, tone = '') => {
+    const d = document.createElement('div');
+    d.className = 'insight';
+    const s1 = document.createElement('small'); s1.textContent = label;
+    const st = document.createElement('strong'); st.textContent = main; if (tone) st.className = tone;
+    const s2 = document.createElement('small'); s2.textContent = sub;
+    d.append(s1, st, s2);
+    return d;
+  };
+  const isBank = /bank|credit|thrift|savings/i.test((quote?.industry || '') + ' ' + (governance?.sic_description || ''))
+    || (val('Net interest income', latest) != null && val('Revenue', latest) == null);
+
+  // 1. Live Valuation & Shareholder Yield strip
+  const valHost = document.getElementById('valuation');
+  if (valHost && quote && Number.isFinite(quote.price)) {
+    const qCur = quote.currency || 'USD';
+    const mktCap = Number.isFinite(quote.market_cap) ? quote.market_cap : null;
+    const pe = Number.isFinite(quote.pe_ttm) && quote.pe_ttm > 0 ? quote.pe_ttm.toFixed(1) + 'x' : '—';
+    const pb = Number.isFinite(quote.pb) && quote.pb > 0 ? quote.pb.toFixed(2) + 'x' : '—';
+    const latestFcfSec = extraMaps?.fcf?.get(latest)?.val;
+    const fcfForRatio = Number.isFinite(quote.free_cash_flow_ttm) && quote.free_cash_flow_ttm > 0
+      ? quote.free_cash_flow_ttm
+      : (qCur === currency && Number.isFinite(latestFcfSec) && latestFcfSec > 0 ? latestFcfSec : null);
+    const pfcf = mktCap && fcfForRatio ? (mktCap / fcfForRatio).toFixed(1) + 'x' : (isBank ? 'N/A' : '—');
+    const pfcfSub = mktCap && fcfForRatio ? 'Price / Free Cash Flow' : (isBank ? 'Banks omit CapEx/FCF' : 'FCF unavailable');
+
+    const divYield = Number.isFinite(quote.dividend_yield) && quote.dividend_yield >= 0 ? quote.dividend_yield : null;
+    const bbVal = buybacks?.reported && Number.isFinite(buybacks.value) && buybacks.value > 0 ? buybacks.value : null;
+    const bbCur = buybacks?.currency || currency;
+    let buybackYield = null;
+    let bbEstimated = false;
+    if (bbVal && mktCap && bbCur === qCur) {
+      buybackYield = (bbVal / mktCap) * 100;
+    } else if (bbVal && divYield && divYield > 0 && Number.isFinite(meta?.dividendsAbs) && meta.dividendsAbs > 0 && bbCur === currency) {
+      buybackYield = divYield * (bbVal / meta.dividendsAbs);
+      bbEstimated = true;
+    }
+    let syMain = '—', sySub = 'Dividend + buyback yield';
+    if (divYield != null && buybackYield != null) {
+      syMain = (divYield + buybackYield).toFixed(1) + '%';
+      sySub = divYield.toFixed(1) + '% div + ' + buybackYield.toFixed(1) + '% buyback' + (bbEstimated ? ' (est.)' : '');
+    } else if (divYield != null) {
+      syMain = divYield.toFixed(2) + '%';
+      sySub = 'Dividend yield (no buybacks)';
+    } else if (buybackYield != null) {
+      syMain = buybackYield.toFixed(1) + '%';
+      sySub = 'Buyback yield (no dividend)';
+    }
+
+    const pricePrefix = {USD: '$', EUR: '€', GBP: '£', JPY: '¥'}[qCur] || (qCur + ' ');
+    const priceText = pricePrefix + quote.price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    valHost.textContent = '';
+    valHost.append(
+      mkCard('Price (' + qCur + ')', priceText, mktCap ? 'Mkt cap ' + fmtCompact(mktCap, qCur) : (quote.exchange || 'Live quote')),
+      mkCard('P / E (TTM)', pe, pe === '—' ? 'Negative or unavailable' : 'Price / Earnings'),
+      mkCard('P / B', pb, pb === '—' ? 'Unavailable' : 'Price / Book'),
+      mkCard('P / FCF', pfcf, pfcfSub),
+      mkCard('Shareholder yield', syMain, sySub, (divYield || 0) + (buybackYield || 0) >= 4 ? 'gov-good' : ''),
+    );
+    valHost.hidden = false;
+  }
+
+  // 2. Balance Sheet Safety & Capital Allocation strip
+  const safetyHost = document.getElementById('safety');
+  const cashLatest = val('Cash & equivalents', latest);
+  const debtLatest = val('Total debt', latest);
+  const netDebt = Number.isFinite(debtLatest) && Number.isFinite(cashLatest) ? debtLatest - cashLatest : null;
+  const opLatest = val('Operating income', latest);
+  const intExpLatest = extraMaps?.interestExpense?.get(latest)?.val;
+  const intCov = !isBank && Number.isFinite(opLatest) && Number.isFinite(intExpLatest) && intExpLatest > 0 ? opLatest / intExpLatest : null;
+
+  const shareDates = dates.filter(d => Number.isFinite(extraMaps?.shares?.get(d)?.val) && extraMaps.shares.get(d).val > 0);
+  const sharesNewest = shareDates.length ? extraMaps.shares.get(shareDates[0]).val : null;
+  const sharesOldest = shareDates.length >= 2 ? extraMaps.shares.get(shareDates[shareDates.length - 1]).val : null;
+  const shareDeltaPct = sharesNewest && sharesOldest ? ((sharesNewest / sharesOldest) - 1) * 100 : null;
+  const shareSpanYrs = shareDates.length >= 2 ? shareDates.length + 'y' : '';
+
+  const fcfLatest = extraMaps?.fcf?.get(latest)?.val;
+  const niLatest = val('Net income', latest);
+  const divLatest = meta?.dividendsAbs;
+  let payoutVal = '—', payoutSub = 'No annual dividend reported', payoutTone = '';
+  if (Number.isFinite(divLatest) && divLatest > 0) {
+    const base = isBank ? niLatest : (Number.isFinite(fcfLatest) ? fcfLatest : val('Operating cash flow', latest));
+    const baseLabel = isBank ? 'net income' : (Number.isFinite(fcfLatest) ? 'FCF' : 'OCF');
+    if (Number.isFinite(base) && base > 0) {
+      const ratioPct = (divLatest / base) * 100;
+      payoutVal = ratioPct.toFixed(0) + '%';
+      payoutSub = 'Dividend / ' + baseLabel;
+      payoutTone = ratioPct <= 75 ? 'gov-good' : ratioPct > 100 ? 'gov-bad' : '';
+    } else if (Number.isFinite(base) && base <= 0) {
+      payoutVal = 'Uncovered';
+      payoutSub = 'Negative ' + baseLabel;
+      payoutTone = 'gov-bad';
+    }
+  }
+
+  if (safetyHost && latest) {
+    const netDebtMain = Number.isFinite(netDebt)
+      ? (netDebt < 0 ? 'Net cash ' + fmtCompact(Math.abs(netDebt), currency) : fmtCompact(netDebt, currency))
+      : (Number.isFinite(debtLatest) ? fmtCompact(debtLatest, currency) : '—');
+    const netDebtSub = Number.isFinite(debtLatest) ? 'Total debt ' + fmtCompact(debtLatest, currency) : 'Debt tag not reported';
+    const netDebtTone = Number.isFinite(netDebt) && netDebt < 0 ? 'gov-good' : '';
+
+    const covMain = isBank ? 'Bank / Financial' : (intCov != null ? intCov.toFixed(1) + 'x' : '—');
+    const covSub = isBank ? 'Interest is core banking activity' : (intCov != null ? 'Operating income / interest' : 'Interest expense unavailable');
+    const covTone = !isBank && intCov != null ? (intCov >= 5 ? 'gov-good' : intCov < 2 ? 'gov-bad' : '') : '';
+
+    const shMain = shareDeltaPct != null ? (shareDeltaPct > 0 ? '+' : '') + shareDeltaPct.toFixed(1) + '%' : (sharesNewest ? (sharesNewest / 1e6).toFixed(1) + 'M' : '—');
+    const shSub = shareDeltaPct != null
+      ? (shareSpanYrs + ' share count (' + (shareDeltaPct <= -1 ? 'shrinking' : shareDeltaPct >= 3 ? 'diluting' : 'stable') + ')')
+      : 'Latest shares outstanding';
+    const shTone = shareDeltaPct != null ? (shareDeltaPct <= -1 ? 'gov-good' : shareDeltaPct >= 5 ? 'gov-bad' : '') : '';
+
+    safetyHost.textContent = '';
+    const hdr = document.createElement('h2');
+    hdr.style.cssText = 'grid-column:1/-1;margin:0;font-size:1.3rem';
+    hdr.textContent = 'Balance sheet safety & capital allocation';
+    safetyHost.append(
+      hdr,
+      mkCard('Cash & equivalents', fmtCompact(cashLatest, currency), Number.isFinite(cashLatest) ? 'Latest annual filing' : 'Not reported separately'),
+      mkCard(Number.isFinite(netDebt) && netDebt < 0 ? 'Net cash position' : 'Net debt', netDebtMain, netDebtSub, netDebtTone),
+      mkCard('Interest coverage', covMain, covSub, covTone),
+      mkCard(shareDeltaPct != null ? 'Share count (' + shareSpanYrs + ') · Payout' : 'Dividend payout', shMain + (payoutVal !== '—' ? ' · ' + payoutVal : ''), shSub + (payoutVal !== '—' ? ' · ' + payoutSub : ''), shTone || payoutTone),
+    );
+    safetyHost.hidden = false;
+  }
+
+  // 3. Automated Quality & Red-Flag Checks
+  const checksHost = document.getElementById('qualityChecks');
+  if (checksHost && dates.length) {
+    const pills = [];
+    const addPill = (status, text) => {
+      const icon = status === 'pass' ? '✓' : status === 'warn' ? '!' : status === 'fail' ? '✕' : '•';
+      const span = document.createElement('span');
+      span.className = 'check-pill' + (status !== 'neutral' ? ' check-' + status : '');
+      span.textContent = icon + ' ' + text;
+      pills.push(span);
+    };
+
+    const niYears = dates.map(d => val('Net income', d)).filter(Number.isFinite);
+    if (niYears.length) {
+      const pos = niYears.filter(v => v > 0).length;
+      addPill(pos === niYears.length ? 'pass' : pos >= niYears.length - 1 ? 'warn' : 'fail', 'Profitable ' + pos + '/' + niYears.length + ' yrs');
+    }
+
+    const bvDates = dates.filter(d => Number.isFinite(extraMaps?.bvps?.get(d)?.val));
+    if (bvDates.length >= 2) {
+      const bvNew = extraMaps.bvps.get(bvDates[0]).val;
+      const bvOld = extraMaps.bvps.get(bvDates[bvDates.length - 1]).val;
+      if (bvOld > 0) {
+        const bvChg = ((bvNew / bvOld) - 1) * 100;
+        addPill(bvChg >= 5 ? 'pass' : bvChg >= 0 ? 'warn' : 'fail', 'Book value/sh ' + (bvChg >= 0 ? '+' : '') + bvChg.toFixed(0) + '% (' + bvDates.length + 'y)');
+      }
+    }
+
+    if (shareDeltaPct != null) {
+      addPill(shareDeltaPct <= -1 ? 'pass' : shareDeltaPct <= 3 ? 'warn' : 'fail',
+        shareDeltaPct <= -1 ? 'Shares shrinking (' + shareDeltaPct.toFixed(1) + '%)' :
+        shareDeltaPct <= 3 ? 'Shares flat (' + (shareDeltaPct >= 0 ? '+' : '') + shareDeltaPct.toFixed(1) + '%)' :
+        'Share dilution (+' + shareDeltaPct.toFixed(1) + '%)');
+    }
+
+    if (!isBank && Number.isFinite(fcfLatest)) {
+      addPill(fcfLatest > 0 ? 'pass' : 'fail', fcfLatest > 0 ? 'Positive FCF (' + fmtCompact(fcfLatest, currency) + ')' : 'Negative FCF');
+    } else if (Number.isFinite(val('Operating cash flow', latest)) && Number.isFinite(niLatest) && niLatest > 0) {
+      const conv = (val('Operating cash flow', latest) / niLatest) * 100;
+      addPill(conv >= 85 ? 'pass' : conv >= 50 ? 'warn' : isBank ? 'neutral' : 'fail', 'Cash conversion ' + conv.toFixed(0) + '%');
+    }
+
+    if (Number.isFinite(divLatest) && divLatest > 0) {
+      const base = isBank ? niLatest : (Number.isFinite(fcfLatest) ? fcfLatest : val('Operating cash flow', latest));
+      if (Number.isFinite(base)) {
+        const covered = base >= divLatest;
+        addPill(covered ? 'pass' : 'fail', covered ? 'Dividend covered (' + ((divLatest / base) * 100).toFixed(0) + '%)' : 'Dividend exceeds ' + (isBank ? 'net income' : 'cash flow'));
+      }
+    }
+
+    const insiderList = Array.isArray(insiders) ? insiders : [];
+    const buys = insiderList.flatMap(f => f.transactions || []).filter(t => t.code === 'P');
+    const sales = insiderList.flatMap(f => f.transactions || []).filter(t => t.code === 'S');
+    if (governance?.is_foreign_issuer) {
+      addPill('neutral', 'Foreign ADR (20-F / 6-K)');
+    } else if (buys.length > 0) {
+      addPill('pass', 'Insider buying (' + buys.length + ' open-mkt)');
+    } else if (sales.length > 0) {
+      addPill('warn', 'Insider sales only (' + sales.length + ')');
+    }
+
+    if (pills.length) {
+      checksHost.textContent = '';
+      checksHost.append(...pills);
+      checksHost.hidden = false;
+    }
+  }
 }
 function renderGovernance(ticker, insiders, buybacks, governance, currency = 'USD') {
   const host = document.getElementById('governance');
@@ -643,5 +978,39 @@ function renderGovernance(ticker, insiders, buybacks, governance, currency = 'US
   );
   host.hidden = false;
 }
+function initNotes(t) {
+  const thesisEl = document.getElementById('ddThesis');
+  const buyEl = document.getElementById('ddBuy');
+  const sellEl = document.getElementById('ddSell');
+  const saveBtn = document.getElementById('ddSaveNotes');
+  const statusEl = document.getElementById('ddNotesStatus');
+  if (!thesisEl || !buyEl || !sellEl || !saveBtn) return;
+  if (!t) {
+    saveBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Select a stock from your Watchlist to save notes.';
+    return;
+  }
+  const key = 'ledgerDeepDive';
+  const load = () => {
+    let notes = {};
+    try { notes = JSON.parse(localStorage[key] || '{}'); } catch {}
+    const n = notes[t] || {};
+    thesisEl.value = n.thesis || '';
+    buyEl.value = n.buy || '';
+    sellEl.value = n.sell || '';
+  };
+  load();
+  saveBtn.addEventListener('click', () => {
+    let notes = {};
+    try { notes = JSON.parse(localStorage[key] || '{}'); } catch {}
+    notes[t] = {thesis: thesisEl.value, buy: buyEl.value, sell: sellEl.value};
+    localStorage[key] = JSON.stringify(notes);
+    saveBtn.textContent = 'Saved';
+    if (statusEl) statusEl.textContent = 'Saved and synced with Notes for ' + t;
+    setTimeout(() => { saveBtn.textContent = 'Save notes'; }, 1200);
+  });
+  window.addEventListener('storage', e => { if (e.key === key) load(); });
+}
+initNotes(ticker);
 loadFinancials();
 </script></body></html>
