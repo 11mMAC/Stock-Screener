@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 ORIGIN = os.getenv("SCREENER_ORIGIN", "https://11mmac.github.io")
+ANNUAL_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
 FORM4_CODE_LABELS = {
     "P": "Buy",
     "S": "Sale",
@@ -201,18 +202,26 @@ def governance_profile(ticker, insiders):
     dates = recent.get("filingDate", [])
     accessions = recent.get("accessionNumber", [])
     docs = recent.get("primaryDocument", [])
+    descs = recent.get("primaryDocDescription", [])
     items_col = recent.get("items", [])
     cutoff = time.time() - 365 * 86400
+
+    has_10k = any(f in ("10-K", "10-K/A") for f in forms)
+    has_foreign_annual = any(f in ("20-F", "20-F/A", "40-F", "40-F/A") for f in forms)
+    is_foreign_issuer = has_foreign_annual and not has_10k
 
     proxy_filing = None
     fallback_proxy = None
     annual_filing = None
     gov_8ks = []
     fallback_8ks = []
+    recent_6ks = []
+    recent_6k_count = 0
     for i, form in enumerate(forms):
         filed = dates[i] if i < len(dates) else ""
         accession = accessions[i] if i < len(accessions) else ""
         doc = docs[i] if i < len(docs) else ""
+        desc = descs[i] if i < len(descs) else ""
         url = edgar_doc_url(cik, accession, doc)
         if not proxy_filing and form == "DEF 14A":
             proxy_filing = {
@@ -232,14 +241,23 @@ def governance_profile(ticker, insiders):
                 "title": "Proxy / Information Statement",
                 "description": "Board of directors, executive officers, and corporate governance disclosures.",
             }
-        elif not annual_filing and form in ("10-K", "10-K/A"):
+        elif not annual_filing and form in ANNUAL_FORMS:
+            if form.startswith("20-F"):
+                a_title = "Annual Report (Form 20-F · Foreign Issuer)"
+                a_desc = "Item 6 (Directors, Senior Management & Employees — full CEO/board bios, pay & ownership) and Item 16G (Corporate Governance)."
+            elif form.startswith("40-F"):
+                a_title = "Annual Report (Form 40-F · Canadian Issuer)"
+                a_desc = "Annual Information Form, executive & board biographies, governance disclosures, and audited financial statements."
+            else:
+                a_title = "Annual Report"
+                a_desc = "Item 10 (Directors, Executive Officers & Corporate Governance) and Item 12 (Management Ownership)."
             annual_filing = {
                 "form": form,
                 "filed": filed,
                 "accession": accession,
                 "url": url,
-                "title": "Annual Report",
-                "description": "Item 10 (Directors, Executive Officers & Corporate Governance) and Item 12 (Management Ownership).",
+                "title": a_title,
+                "description": a_desc,
             }
         elif form in ("8-K", "8-K/A") and filed:
             try:
@@ -264,9 +282,29 @@ def governance_profile(ticker, insiders):
                 gov_8ks.append(entry)
             elif len(fallback_8ks) < 3:
                 fallback_8ks.append(entry)
+        elif form in ("6-K", "6-K/A") and filed:
+            try:
+                is_recent = time.mktime(time.strptime(filed, "%Y-%m-%d")) >= cutoff
+            except ValueError:
+                is_recent = False
+            if not is_recent:
+                continue
+            recent_6k_count += 1
+            if len(recent_6ks) < 5:
+                recent_6ks.append({
+                    "form": form,
+                    "filed": filed,
+                    "accession": accession,
+                    "url": url,
+                    "title": desc if desc and desc.upper() != form else "Foreign Issuer Current Report",
+                    "description": "Material foreign-issuer disclosure (share buybacks, AGM/proxy notices, dividends, or leadership updates).",
+                })
 
     proxy_filing = proxy_filing or fallback_proxy
-    filings = [f for f in (proxy_filing, annual_filing) if f] + (gov_8ks if gov_8ks else fallback_8ks[:2])
+    if is_foreign_issuer:
+        filings = [f for f in (annual_filing, proxy_filing) if f] + recent_6ks
+    else:
+        filings = [f for f in (proxy_filing, annual_filing) if f] + (gov_8ks if gov_8ks else fallback_8ks[:2])
 
     people_map = {}
     for filing in insiders or []:
@@ -323,44 +361,85 @@ def governance_profile(ticker, insiders):
         "website": data.get("website") or data.get("investorWebsite") or "",
         "state_of_incorporation": data.get("stateOfIncorporation") or "",
         "sic_description": data.get("sicDescription") or "",
+        "is_foreign_issuer": is_foreign_issuer,
         "proxy": proxy_filing,
+        "annual_report": annual_filing,
         "governance_8k_count": len(gov_8ks),
+        "recent_6k_count": recent_6k_count,
         "filings": filings,
         "people": people,
     }
 
+def _currency_units(units_dict):
+    if not isinstance(units_dict, dict):
+        return []
+    keys = [k for k in units_dict if k not in ("shares", "pure") and "/" not in k]
+    if "USD" in keys:
+        keys.remove("USD")
+        keys.insert(0, "USD")
+    return keys
+
 def buyback_activity(ticker):
     facts = statements(ticker)
-    for tag in ("PaymentsForRepurchaseOfCommonStock", "StockRepurchasedAndRetiredDuringPeriodValue"):
-        units = facts.get(tag, {}).get("units", {}).get("USD", [])
-        annual = [x for x in units if x.get("form") in ("10-K", "10-K/A")]
-        if annual:
-            latest = sorted(annual, key=lambda x: x.get("end", ""))[-1]
-            return {"reported": True, "tag": tag, "end": latest.get("end"), "value": latest.get("val")}
+    for tag in (
+        "PaymentsForRepurchaseOfCommonStock",
+        "StockRepurchasedAndRetiredDuringPeriodValue",
+        "PaymentsToAcquireOrRedeemEntitysShares",
+        "PurchaseOfTreasuryShares",
+    ):
+        units_map = facts.get(tag, {}).get("units", {})
+        for unit in _currency_units(units_map):
+            annual = [x for x in units_map.get(unit, []) if x.get("form") in ANNUAL_FORMS and x.get("val") is not None]
+            if annual:
+                latest = sorted(annual, key=lambda x: x.get("end", ""))[-1]
+                return {"reported": True, "tag": tag, "end": latest.get("end"), "value": abs(latest.get("val")), "currency": unit}
     return {"reported": False}
 
 def sec_summary(ticker):
     day = int(time.time() // 86400)
-    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
-    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    cik = lookup_cik(ticker, day)
     if cik is None:
         return {}
     facts = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", day)
-    dei = facts.get("facts", {}).get("dei", {})
-    us = facts.get("facts", {}).get("us-gaap", {})
+    all_facts = facts.get("facts", {})
+    dei = all_facts.get("dei", {})
+    merged = {}
+    merged.update(all_facts.get("ifrs-full", {}))
+    merged.update(all_facts.get("us-gaap", {}))
     shares = []
-    for share_tag in ("EntityCommonStockSharesOutstanding", "CommonStockSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"):
+    for share_tag in (
+        "EntityCommonStockSharesOutstanding",
+        "CommonStockSharesOutstanding",
+        "WeightedAverageNumberOfSharesOutstandingBasic",
+        "NumberOfSharesIssued",
+        "NumberOfSharesOutstanding",
+        "WeightedAverageShares",
+    ):
         shares.extend(dei.get(share_tag, {}).get("units", {}).get("shares", []))
-        shares.extend(us.get(share_tag, {}).get("units", {}).get("shares", []))
+        shares.extend(merged.get(share_tag, {}).get("units", {}).get("shares", []))
     shares = sorted(shares, key=lambda x: (x.get("end", ""), x.get("filed", "")))[-1].get("val") if shares else None
-    div_tags = ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "DividendsCommonStockCash", "Dividends", "CommonStockDividendsPerShareDeclared")
+    div_tags = (
+        "PaymentsOfDividends",
+        "PaymentsOfDividendsCommonStock",
+        "DividendsCommonStockCash",
+        "Dividends",
+        "DividendsPaid",
+        "DividendsPaidClassifiedAsFinancingActivities",
+        "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities",
+    )
     div = None
+    div_currency = None
     for tag in div_tags:
-        items = [x for x in us.get(tag, {}).get("units", {}).get("USD", []) if x.get("form") in ("10-K", "10-K/A")]
-        if items:
-            div = sorted(items, key=lambda x: x.get("end", ""))[-1].get("val")
+        units_map = merged.get(tag, {}).get("units", {})
+        for unit in _currency_units(units_map):
+            items = [x for x in units_map.get(unit, []) if x.get("form") in ANNUAL_FORMS and x.get("val") is not None]
+            if items:
+                div = abs(sorted(items, key=lambda x: x.get("end", ""))[-1].get("val"))
+                div_currency = unit
+                break
+        if div is not None:
             break
-    return {"shares_outstanding": shares, "dividends_paid": div}
+    return {"shares_outstanding": shares, "dividends_paid": div, "currency": div_currency}
 
 def market_snapshot(ticker):
     payload = {"symbols": {"tickers": ["NASDAQ:" + ticker, "NYSE:" + ticker]},
@@ -378,12 +457,18 @@ def market_snapshot(ticker):
 
 def statements(ticker):
     day = int(time.time() // 86400)
-    companies = sec_json("https://www.sec.gov/files/company_tickers.json", day)
-    cik = next((entry["cik_str"] for entry in companies.values() if entry["ticker"] == ticker), None)
+    cik = lookup_cik(ticker, day)
     if cik is None:
         raise LookupError
     facts = sec_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", day)
-    return facts.get("facts", {}).get("us-gaap", {})
+    all_facts = facts.get("facts", {})
+    merged = {}
+    merged.update(all_facts.get("ifrs-full", {}))
+    merged.update(all_facts.get("us-gaap", {}))
+    dei_shares = all_facts.get("dei", {}).get("EntityCommonStockSharesOutstanding")
+    if dei_shares and "EntityCommonStockSharesOutstanding" not in merged:
+        merged["EntityCommonStockSharesOutstanding"] = dei_shares
+    return merged
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):

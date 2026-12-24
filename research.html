@@ -86,10 +86,42 @@ async function loadFinancials() {
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
     const {statements, insiders = [], buybacks = {}, governance = {}} = await response.json();
+    const ANNUAL_FORMS = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'];
+    const detectCurrency = stmts => {
+      const probeTags = ['Assets', 'Liabilities', 'StockholdersEquity', 'EquityAttributableToOwnersOfParent', 'Equity', 'NetIncomeLoss', 'ProfitLoss'];
+      for (const tag of probeTags) {
+        const units = stmts?.[tag]?.units;
+        if (!units) continue;
+        if ((units.USD || []).some(f => ANNUAL_FORMS.includes(f.form))) return 'USD';
+      }
+      for (const tag of probeTags) {
+        const units = stmts?.[tag]?.units;
+        if (!units) continue;
+        for (const [unit, arr] of Object.entries(units)) {
+          if (unit === 'shares' || unit === 'pure' || unit.includes('/')) continue;
+          if ((arr || []).some(f => ANNUAL_FORMS.includes(f.form))) return unit;
+        }
+      }
+      return 'USD';
+    };
+    const currency = detectCurrency(statements);
+    document.getElementById('summary').textContent = 'Annual SEC filing data for ' + ticker + ' in ' + currency + ' millions.';
     const groups = {
-      'Balance sheet': {Assets:'Total assets', Liabilities:'Total liabilities', StockholdersEquity:'Equity'},
-      'Income statement': {NetInterestIncome:'Net interest income', OperatingIncomeLoss:'Operating income', NetIncomeLoss:'Net income'},
-      'Cash-flow statement': {NetCashProvidedByUsedInOperatingActivities:'Operating cash flow', NetCashProvidedByUsedInInvestingActivities:'Investing cash flow', NetCashProvidedByUsedInFinancingActivities:'Financing cash flow'}
+      'Balance sheet': [
+        ['Total assets', ['Assets']],
+        ['Total liabilities', ['Liabilities']],
+        ['Equity', ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'EquityAttributableToOwnersOfParent', 'Equity']],
+      ],
+      'Income statement': [
+        ['Net interest income', ['NetInterestIncome', 'InterestIncomeExpenseNet', 'NetInterestIncomeAfterProvisionForLoanLoss']],
+        ['Operating income', ['OperatingIncomeLoss', 'ProfitLossFromOperatingActivities', 'ProfitLossBeforeTax']],
+        ['Net income', ['NetIncomeLoss', 'ProfitLossAttributableToOwnersOfParent', 'ProfitLoss']],
+      ],
+      'Cash-flow statement': [
+        ['Operating cash flow', ['NetCashProvidedByUsedInOperatingActivities', 'CashFlowsFromUsedInOperatingActivities']],
+        ['Investing cash flow', ['NetCashProvidedByUsedInInvestingActivities', 'CashFlowsFromUsedInInvestingActivities']],
+        ['Financing cash flow', ['NetCashProvidedByUsedInFinancingActivities', 'CashFlowsFromUsedInFinancingActivities']],
+      ],
     };
     const output = document.getElementById('financials');
     const allRows = {};
@@ -100,15 +132,21 @@ async function loadFinancials() {
       heading.textContent = name;
       section.append(heading);
       const table = document.createElement('table');
-      const rows = Object.entries(metrics).map(([tag, label]) => {
+      const rows = metrics.map(([label, tags]) => {
         const values = new Map();
-        for (const fact of statements[tag]?.units?.USD ?? []) {
-          if (!['10-K','10-K/A'].includes(fact.form) || !fact.end) continue;
-          if (name !== 'Balance sheet') {
-            const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
-            if (!(duration >= 350 && duration <= 380)) continue;
+        for (const tag of tags) {
+          const tagValues = new Map();
+          for (const fact of statements?.[tag]?.units?.[currency] ?? []) {
+            if (!ANNUAL_FORMS.includes(fact.form) || !fact.end || !Number.isFinite(fact.val)) continue;
+            if (name !== 'Balance sheet') {
+              const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
+              if (!(duration >= 340 && duration <= 385)) continue;
+            }
+            if (!tagValues.has(fact.end) || (fact.filed || '') >= (tagValues.get(fact.end).filed || '')) tagValues.set(fact.end, fact);
           }
-          if (!values.has(fact.end) || fact.filed >= values.get(fact.end).filed) values.set(fact.end, fact);
+          for (const [end, fact] of tagValues) {
+            if (!values.has(end)) values.set(end, fact);
+          }
         }
         return [label, values];
       });
@@ -153,14 +191,14 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    renderInsights(allRows, statements);
-    try { renderGovernance(ticker, insiders, buybacks, governance); } catch {}
+    renderInsights(allRows, statements, currency, ANNUAL_FORMS);
+    try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {}
     message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows, statements) {
+function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A']) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
@@ -172,10 +210,10 @@ function renderInsights(allRows, statements) {
   const multiple = (a,b) => a == null || b == null || b === 0 ? '—' : (a/b).toFixed(2)+'x';
   const annualFacts = (tag, unit, duration) => (statements?.[tag]?.units?.[unit] || [])
     .filter(fact => {
-      if (fact.end !== latest || !['10-K', '10-K/A'].includes(fact.form) || !Number.isFinite(fact.val)) return false;
+      if (fact.end !== latest || !annualForms.includes(fact.form) || !Number.isFinite(fact.val)) return false;
       if (!duration) return !fact.start;
       const days = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
-      return days >= 350 && days <= 380;
+      return days >= 340 && days <= 385;
     });
   const latestAnnualFacts = (tag, unit, duration) => {
     const facts = annualFacts(tag, unit, duration);
@@ -184,20 +222,33 @@ function renderInsights(allRows, statements) {
     return facts.filter(fact => newest.accn ? fact.accn === newest.accn : (fact.filed || '') === (newest.filed || ''));
   };
   const annualFact = (tag, unit, duration) => latestAnnualFacts(tag, unit, duration)[0]?.val;
-  const shares = latestAnnualFacts('CommonStockSharesOutstanding', 'shares', false)
-    .reduce((total, fact) => total + fact.val, 0)
+  const recentEntityShares = () => {
+    const list = (statements?.EntityCommonStockSharesOutstanding?.units?.shares || [])
+      .filter(f => annualForms.includes(f.form) && Number.isFinite(f.val) && f.val > 0 && (!latest || Math.abs(Date.parse(f.end) - Date.parse(latest)) <= 120 * 86400000))
+      .sort((a, b) => (b.end || '').localeCompare(a.end || '') || (b.filed || '').localeCompare(a.filed || ''));
+    return list[0]?.val || 0;
+  };
+  const shares = latestAnnualFacts('CommonStockSharesOutstanding', 'shares', false).reduce((total, fact) => total + fact.val, 0)
+    || latestAnnualFacts('NumberOfSharesIssued', 'shares', false).reduce((total, fact) => total + fact.val, 0)
+    || latestAnnualFacts('NumberOfSharesOutstanding', 'shares', false).reduce((total, fact) => total + fact.val, 0)
     || annualFact('WeightedAverageNumberOfSharesOutstandingBasic', 'shares', true)
+    || annualFact('WeightedAverageShares', 'shares', true)
+    || annualFact('AdjustedWeightedAverageShares', 'shares', true)
+    || recentEntityShares()
     || 0;
-  const preferredEquity = latestAnnualFacts('PreferredStockValue', 'USD', false)
+  const preferredEquity = latestAnnualFacts('PreferredStockValue', currency, false)
     .reduce((total, fact) => total + fact.val, 0);
   const equityLatest = val('Equity', latest);
   const commonEquity = Number.isFinite(equityLatest) ? equityLatest - preferredEquity : null;
   const bookValue = Number.isFinite(commonEquity) && shares > 0 ? (commonEquity / shares).toFixed(2) : '—';
-  const annualPayments = annualFact('PaymentsOfDividends', 'USD', true)
-    ?? annualFact('PaymentsOfOrdinaryDividends', 'USD', true)
-    ?? annualFact('PaymentsOfDividendsCommonStock', 'USD', true)
-    ?? annualFact('DividendsCommonStockCash', 'USD', true);
-  const dividends = fmt(annualPayments);
+  const rawPayments = annualFact('PaymentsOfDividends', currency, true)
+    ?? annualFact('PaymentsOfOrdinaryDividends', currency, true)
+    ?? annualFact('PaymentsOfDividendsCommonStock', currency, true)
+    ?? annualFact('DividendsCommonStockCash', currency, true)
+    ?? annualFact('DividendsPaid', currency, true)
+    ?? annualFact('DividendsPaidClassifiedAsFinancingActivities', currency, true)
+    ?? annualFact('DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities', currency, true);
+  const dividends = fmt(rawPayments != null ? Math.abs(rawPayments) : null);
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
@@ -205,8 +256,8 @@ function renderInsights(allRows, statements) {
     ['Return on equity',ratio(val('Net income',latest),val('Equity',latest)),'key ratio'],
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
-    ['Book value per share',bookValue,bookValue === '—' ? 'SEC data unavailable' : 'USD per share'],
-    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : 'USD millions']
+    ['Book value per share',bookValue,bookValue === '—' ? 'SEC data unavailable' : currency + ' per share'],
+    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : currency + ' millions']
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
@@ -221,10 +272,10 @@ function renderInsights(allRows, statements) {
   const xLabels = dates.map((d,i)=>'<text x="'+(pad+i*(W-2*pad)/Math.max(1,dates.length-1))+'" y="'+(H-5)+'" text-anchor="middle" fill="#587083" font-size="12">'+d.slice(0,4)+'</text>').join('');
   const yLabels = [0,.5,1].map(p=>'<text x="4" y="'+(H-pad-p*(H-2*pad))+'" fill="#587083" font-size="12">'+fmt(min+p*range)+'</text>').join('');
   const grid = [0,.5,1].map(p=>'<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+(H-pad-p*(H-2*pad))+'" y2="'+(H-pad-p*(H-2*pad))+'" stroke="#d9e4e8"/>').join('');
-  document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><p style="color:var(--muted);margin-top:-8px">USD millions · years run left to right from newest to oldest</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+grid+yLabels+xLabels+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
+  document.getElementById('trend').innerHTML='<h2>Five-year trends</h2><p style="color:var(--muted);margin-top:-8px">'+currency+' millions · years run left to right from newest to oldest</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Five-year financial trends">'+grid+yLabels+xLabels+series.map(([l,c])=>points(l,c)).join('')+'</svg><div class="trend-key">'+series.map(([l,c])=>'<span style="--c:'+c+'">'+l+'</span>').join('')+'</div>';
   document.getElementById('trend').hidden=false;
 }
-function renderGovernance(ticker, insiders, buybacks, governance) {
+function renderGovernance(ticker, insiders, buybacks, governance, currency = 'USD') {
   const host = document.getElementById('governance');
   if (!host) return;
   const safeUrl = raw => {
@@ -254,23 +305,28 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
     const clean = safeUrl(href);
     return clean ? el('a', {className: cls, href: clean, target: '_blank', rel: 'noopener noreferrer', text: label}) : null;
   };
-  const fmtUsd = n => {
+  const fmtMoney = (n, cur = 'USD') => {
     if (!Number.isFinite(n)) return '—';
+    const symbols = {USD: '$', EUR: '€', GBP: '£', JPY: '¥'};
+    const prefix = symbols[cur] || (cur + ' ');
     const abs = Math.abs(n), sign = n < 0 ? '-' : '';
-    if (abs >= 1e9) return sign + '$' + (abs / 1e9).toFixed(2) + 'B';
-    if (abs >= 1e6) return sign + '$' + (abs / 1e6).toFixed(1) + 'M';
-    if (abs >= 1e3) return sign + '$' + (abs / 1e3).toFixed(0) + 'K';
-    return sign + '$' + abs.toLocaleString(undefined, {maximumFractionDigits: 0});
+    if (abs >= 1e9) return sign + prefix + (abs / 1e9).toFixed(2) + 'B';
+    if (abs >= 1e6) return sign + prefix + (abs / 1e6).toFixed(1) + 'M';
+    if (abs >= 1e3) return sign + prefix + (abs / 1e3).toFixed(0) + 'K';
+    return sign + prefix + abs.toLocaleString(undefined, {maximumFractionDigits: 0});
   };
+  const fmtUsd = n => fmtMoney(n, 'USD');
   const fmtShares = n => Number.isFinite(n) && n > 0 ? n.toLocaleString(undefined, {maximumFractionDigits: 0}) : '—';
   const fmtPrice = n => Number.isFinite(n) && n > 0 ? '$' + n.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—';
 
   const cik = governance?.cik || '';
   const companyName = governance?.company_name || ticker;
+  const isForeign = Boolean(governance?.is_foreign_issuer);
   const edgarBrowse = cik
     ? 'https://www.sec.gov/edgar/browse/?CIK=' + encodeURIComponent(cik)
     : 'https://www.sec.gov/edgar/search/#/q=' + encodeURIComponent(ticker);
-  const proxyUrl = safeUrl(governance?.proxy?.url) || edgarBrowse;
+  const primaryGovFiling = isForeign ? (governance?.annual_report || governance?.proxy) : (governance?.proxy || governance?.annual_report);
+  const proxyUrl = safeUrl(primaryGovFiling?.url) || edgarBrowse;
 
   const insiderList = Array.isArray(insiders) ? insiders : [];
   const txRows = [];
@@ -317,37 +373,45 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
   const sellTotal = openSales.reduce((s, r) => s + (Number.isFinite(r.value) ? r.value : 0), 0);
   const netValue = buyTotal - sellTotal;
 
-  const insiderCardVal = hasParsedTx
-    ? openBuys.length + ' Buy' + (openBuys.length === 1 ? '' : 's') + ' · ' + openSales.length + ' Sale' + (openSales.length === 1 ? '' : 's')
-    : (insiderList.length ? insiderList.length + ' Filing' + (insiderList.length === 1 ? '' : 's') : 'None (12m)');
-  const insiderCardSub = hasParsedTx
-    ? ((openBuys.length || openSales.length)
-        ? ((netValue >= 0 ? '+' : '') + fmtUsd(netValue) + ' net open-market')
-        : ('No open-market trades in recent ' + Math.min(15, insiderList.length) + ' Form 4s'))
-    : 'Forms 3/4/5 in last 12m';
+  const insiderCardVal = isForeign && !insiderList.length
+    ? 'Exempt (Foreign ADR)'
+    : hasParsedTx
+      ? openBuys.length + ' Buy' + (openBuys.length === 1 ? '' : 's') + ' · ' + openSales.length + ' Sale' + (openSales.length === 1 ? '' : 's')
+      : (insiderList.length ? insiderList.length + ' Filing' + (insiderList.length === 1 ? '' : 's') : 'None (12m)');
+  const insiderCardSub = isForeign && !insiderList.length
+    ? 'Exempt from U.S. Form 4 rules'
+    : hasParsedTx
+      ? ((openBuys.length || openSales.length)
+          ? ((netValue >= 0 ? '+' : '') + fmtUsd(netValue) + ' net open-market')
+          : ('No open-market trades in recent ' + Math.min(15, insiderList.length) + ' Form 4s'))
+      : 'Forms 3/4/5 in last 12m';
   const insiderTone = hasParsedTx && (openBuys.length || openSales.length)
     ? (netValue > 0 ? 'gov-good' : netValue < 0 ? 'gov-bad' : '')
     : '';
 
-  const proxyDate = governance?.proxy?.filed || 'Search EDGAR';
-  const buybackVal = buybacks?.reported && Number.isFinite(buybacks.value) ? fmtUsd(buybacks.value) : 'None reported';
-  const buybackSub = buybacks?.reported && buybacks.end ? 'FY ended ' + buybacks.end : 'Latest 10-K';
+  const govDocLabel = isForeign ? 'Latest ' + (primaryGovFiling?.form || '20-F') + ' (Bios & Gov)' : 'Latest Proxy (DEF 14A)';
+  const govDocDate = primaryGovFiling?.filed || 'Search EDGAR';
+  const govDocSub = isForeign ? 'Item 6: CEO, board bios & pay' : 'Board, pay & executive bios';
+  const buybackCur = buybacks?.currency || currency || 'USD';
+  const buybackVal = buybacks?.reported && Number.isFinite(buybacks.value) ? fmtMoney(buybacks.value, buybackCur) : 'None reported';
+  const buybackSub = buybacks?.reported && buybacks.end ? 'FY ended ' + buybacks.end : (isForeign ? 'Latest 20-F / 40-F' : 'Latest 10-K');
   const gov8kCount = Number.isFinite(governance?.governance_8k_count) ? governance.governance_8k_count : 0;
+  const recent6kCount = Number.isFinite(governance?.recent_6k_count) ? governance.recent_6k_count : 0;
 
-  let activeTab = 'insiders';
+  let activeTab = (isForeign && !insiderList.length) ? 'filings' : 'insiders';
   let filterMode = hasParsedTx && (openBuys.length || openSales.length) ? 'open' : 'all';
   let highlightedPerson = null;
 
   const summaryGrid = el('div', {className: 'insights'}, [
     el('div', {className: 'insight'}, [
-      el('small', {text: 'Open-market insiders (12m)'}),
+      el('small', {text: isForeign ? 'Insider filings (U.S. Form 4)' : 'Open-market insiders (12m)'}),
       el('strong', {className: insiderTone, text: insiderCardVal}),
       el('small', {text: insiderCardSub}),
     ]),
     el('div', {className: 'insight'}, [
-      el('small', {text: 'Latest Proxy (DEF 14A)'}),
-      el('strong', {}, [extLink(proxyDate, proxyUrl, '') || proxyDate]),
-      el('small', {text: 'Board, pay & executive bios'}),
+      el('small', {text: govDocLabel}),
+      el('strong', {}, [extLink(govDocDate, proxyUrl, '') || govDocDate]),
+      el('small', {text: govDocSub}),
     ]),
     el('div', {className: 'insight'}, [
       el('small', {text: 'Share buybacks (FY)'}),
@@ -355,9 +419,9 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
       el('small', {text: buybackSub}),
     ]),
     el('div', {className: 'insight'}, [
-      el('small', {text: 'Governance 8-Ks (12m)'}),
-      el('strong', {text: gov8kCount + ' Filing' + (gov8kCount === 1 ? '' : 's')}),
-      el('small', {text: gov8kCount ? 'Officer, bylaw or vote updates' : 'No officer/bylaw 8-Ks found'}),
+      el('small', {text: isForeign ? 'Recent 6-K Reports (12m)' : 'Governance 8-Ks (12m)'}),
+      el('strong', {text: (isForeign ? recent6kCount : gov8kCount) + ' Filing' + ((isForeign ? recent6kCount : gov8kCount) === 1 ? '' : 's')}),
+      el('small', {text: isForeign ? 'Foreign issuer current reports' : (gov8kCount ? 'Officer, bylaw or vote updates' : 'No officer/bylaw 8-Ks found')}),
     ]),
   ]);
 
@@ -428,7 +492,9 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
       insidersPanel.append(el('div', {className: 'gov-empty'}, [
         txRows.length
           ? 'No open-market buys or sales found in the parsed Form 4 filings. Switch to "All Form 4/5 filings" to view grants, awards, or tax withholdings.'
-          : 'No SEC Form 3, 4, or 5 insider filings found for ' + ticker + ' in the last 12 months.',
+          : isForeign
+            ? companyName + ' is a Foreign Private Issuer (ADR) and is exempt from U.S. SEC Form 4 insider trading filings. Management and board shareholdings are disclosed annually in Form ' + (primaryGovFiling?.form || '20-F') + ' (Item 6.E) and home-country regulatory filings.'
+            : 'No SEC Form 3, 4, or 5 insider filings found for ' + ticker + ' in the last 12 months.',
       ]));
       return;
     }
@@ -513,10 +579,15 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
         ]);
       })));
     } else {
-      biosPanel.append(el('div', {className: 'gov-empty', text: 'No individual officer or director Form 4 XMLs were parsed for ' + ticker + '. Use the official links below to view complete CEO and board biographies in the Proxy Statement (DEF 14A) or Yahoo Finance Profile.'}));
+      biosPanel.append(el('div', {
+        className: 'gov-empty',
+        text: isForeign
+          ? companyName + ' files as a Foreign Private Issuer (ADR) and is exempt from U.S. Form 4 / DEF 14A filings. Complete CEO, executive, and board biographies are published in Form ' + (primaryGovFiling?.form || '20-F') + ' (Item 6) and Yahoo Finance Profile below.'
+          : 'No individual officer or director Form 4 XMLs were parsed for ' + ticker + '. Use the official links below to view complete CEO and board biographies in the Proxy Statement (DEF 14A) or Yahoo Finance Profile.',
+      }));
     }
     const dirLinks = [
-      governance?.proxy?.url ? extLink('Latest DEF 14A Proxy ↗', governance.proxy.url) : null,
+      primaryGovFiling?.url ? extLink(isForeign ? 'Latest ' + primaryGovFiling.form + ' (Item 6 Bios) ↗' : 'Latest DEF 14A Proxy ↗', primaryGovFiling.url) : null,
       extLink('SEC EDGAR Filings ↗', edgarBrowse),
       extLink('Yahoo Profile & Pay ↗', 'https://finance.yahoo.com/quote/' + encodeURIComponent(ticker) + '/profile/'),
       extLink('Company IR Board ↗', 'https://www.google.com/search?q=' + encodeURIComponent(companyName + ' investor relations board of directors')),
@@ -525,7 +596,7 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
     biosPanel.append(el('div', {className: 'gov-dir'}, [
       el('div', {}, [
         el('strong', {text: 'Full Leadership & Governance Directory'}),
-        el('div', {className: 'gov-role', text: 'SEC requires complete biographies, ages, pay, and other board seats for every director and executive in the annual DEF 14A Proxy.'}),
+        el('div', {className: 'gov-role', text: isForeign ? 'For foreign ADRs, SEC requires complete executive & board biographies, pay, and ownership in Form 20-F (Item 6) / 40-F.' : 'SEC requires complete biographies, ages, pay, and other board seats for every director and executive in the annual DEF 14A Proxy.'}),
       ]),
       el('div', {className: 'gov-filter-group'}, dirLinks),
     ]));
@@ -558,11 +629,12 @@ function renderGovernance(ticker, insiders, buybacks, governance) {
   tabPanels.filings = filingsPanel;
   renderInsidersPanel();
   renderBiosPanel();
+  activateTab(activeTab);
 
   host.textContent = '';
   host.append(
     el('h2', {text: 'Governance, Leadership & Insiders'}),
-    el('p', {className: 'gov-sub', text: 'SEC Form 4 insider activity, executive & board bio links, proxy filings (DEF 14A), and buybacks for ' + companyName + '.'}),
+    el('p', {className: 'gov-sub', text: isForeign ? 'Foreign Private Issuer (ADR) governance filings (20-F / 6-K), executive & board bio links, and buybacks for ' + companyName + '.' : 'SEC Form 4 insider activity, executive & board bio links, proxy filings (DEF 14A), and buybacks for ' + companyName + '.'}),
     summaryGrid,
     tabList,
     insidersPanel,
