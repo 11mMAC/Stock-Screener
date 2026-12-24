@@ -60,7 +60,13 @@ li{padding:5px 0}
 .valuation-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0 14px}
 .valuation-strip .insight{background:#eef6f5;border-color:#c6e2de}
 .checks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
-.check-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:.84rem;font-weight:650;border:1px solid var(--line);background:var(--wash);color:var(--muted)}
+.check-pill{position:relative;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:.84rem;font-weight:650;border:1px solid var(--line);background:var(--wash);color:var(--muted);cursor:help}
+.check-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check-pill::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);width:max-content;max-width:min(310px,calc(100vw - 48px));padding:9px 12px;border-radius:10px;background:#102a43;color:#fff;font-size:.82rem;font-weight:450;line-height:1.45;white-space:normal;text-align:left;box-shadow:0 10px 24px rgba(16,42,67,.22);opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:30}
+.check-pill::before{content:'';position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);border:6px solid transparent;border-top-color:#102a43;opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:30}
+.check-pill:first-child::after{left:0;transform:none}
+.check-pill:first-child::before{left:24px;transform:none}
+.check-pill:hover::after,.check-pill:hover::before,.check-pill:focus::after,.check-pill:focus::before{opacity:1}
 .check-pass{color:#146c3a;border-color:#a5d8bc;background:#effaf3}
 .check-warn{color:#9a5b00;border-color:#ecd19a;background:#fff9eb}
 .check-fail{color:#b42323;border-color:#ebb2b2;background:#fdf2f2}
@@ -546,18 +552,27 @@ function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, i
   const checksHost = document.getElementById('qualityChecks');
   if (checksHost && dates.length) {
     const pills = [];
-    const addPill = (status, text) => {
+    const addPill = (status, text, tip) => {
       const icon = status === 'pass' ? '✓' : status === 'warn' ? '!' : status === 'fail' ? '✕' : '•';
       const span = document.createElement('span');
       span.className = 'check-pill' + (status !== 'neutral' ? ' check-' + status : '');
       span.textContent = icon + ' ' + text;
+      span.tabIndex = 0;
+      if (tip) {
+        span.setAttribute('data-tip', tip);
+        span.setAttribute('aria-label', text + ': ' + tip);
+      }
       pills.push(span);
     };
 
     const niYears = dates.map(d => val('Net income', d)).filter(Number.isFinite);
     if (niYears.length) {
       const pos = niYears.filter(v => v > 0).length;
-      addPill(pos === niYears.length ? 'pass' : pos >= niYears.length - 1 ? 'warn' : 'fail', 'Profitable ' + pos + '/' + niYears.length + ' yrs');
+      addPill(
+        pos === niYears.length ? 'pass' : pos >= niYears.length - 1 ? 'warn' : 'fail',
+        'Profitable ' + pos + '/' + niYears.length + ' yrs',
+        'Positive annual net income in ' + pos + ' of the last ' + niYears.length + ' fiscal years. Consistent profitability signals durable earnings power.'
+      );
     }
 
     const bvDates = dates.filter(d => Number.isFinite(extraMaps?.bvps?.get(d)?.val));
@@ -566,29 +581,53 @@ function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, i
       const bvOld = extraMaps.bvps.get(bvDates[bvDates.length - 1]).val;
       if (bvOld > 0) {
         const bvChg = ((bvNew / bvOld) - 1) * 100;
-        addPill(bvChg >= 5 ? 'pass' : bvChg >= 0 ? 'warn' : 'fail', 'Book value/sh ' + (bvChg >= 0 ? '+' : '') + bvChg.toFixed(0) + '% (' + bvDates.length + 'y)');
+        addPill(
+          bvChg >= 5 ? 'pass' : bvChg >= 0 ? 'warn' : 'fail',
+          'Book value/sh ' + (bvChg >= 0 ? '+' : '') + bvChg.toFixed(0) + '% (' + bvDates.length + 'y)',
+          'Change in common equity per share over ' + bvDates.length + ' years. Rising book value per share shows the company is compounding net worth for shareholders.'
+        );
       }
     }
 
     if (shareDeltaPct != null) {
-      addPill(shareDeltaPct <= -1 ? 'pass' : shareDeltaPct <= 3 ? 'warn' : 'fail',
-        shareDeltaPct <= -1 ? 'Shares shrinking (' + shareDeltaPct.toFixed(1) + '%)' :
-        shareDeltaPct <= 3 ? 'Shares flat (' + (shareDeltaPct >= 0 ? '+' : '') + shareDeltaPct.toFixed(1) + '%)' :
-        'Share dilution (+' + shareDeltaPct.toFixed(1) + '%)');
+      const shLabel = shareDeltaPct <= -1 ? 'Shares shrinking (' + shareDeltaPct.toFixed(1) + '%)'
+        : shareDeltaPct <= 3 ? 'Shares flat (' + (shareDeltaPct >= 0 ? '+' : '') + shareDeltaPct.toFixed(1) + '%)'
+        : 'Share dilution (+' + shareDeltaPct.toFixed(1) + '%)';
+      const shTip = shareDeltaPct <= -1
+        ? 'Total shares outstanding fell over ' + shareSpanYrs + ' due to buybacks, increasing each shareholder\'s slice of profits and dividends.'
+        : shareDeltaPct <= 3
+          ? 'Share count barely moved over ' + shareSpanYrs + ' (between -1% and +3%). Not a red flag—just minimal buyback tailwind and minimal dilution.'
+          : 'Total shares grew by more than 3% over ' + shareSpanYrs + ', meaning new share issuance or stock comp is diluting existing shareholders.';
+      addPill(shareDeltaPct <= -1 ? 'pass' : shareDeltaPct <= 3 ? 'warn' : 'fail', shLabel, shTip);
     }
 
     if (!isBank && Number.isFinite(fcfLatest)) {
-      addPill(fcfLatest > 0 ? 'pass' : 'fail', fcfLatest > 0 ? 'Positive FCF (' + fmtCompact(fcfLatest, currency) + ')' : 'Negative FCF');
+      addPill(
+        fcfLatest > 0 ? 'pass' : 'fail',
+        fcfLatest > 0 ? 'Positive FCF (' + fmtCompact(fcfLatest, currency) + ')' : 'Negative FCF',
+        'Free Cash Flow = Operating Cash Flow minus CapEx. Positive FCF is real cash left over for dividends, buybacks, debt paydown, or reinvestment.'
+      );
     } else if (Number.isFinite(val('Operating cash flow', latest)) && Number.isFinite(niLatest) && niLatest > 0) {
       const conv = (val('Operating cash flow', latest) / niLatest) * 100;
-      addPill(conv >= 85 ? 'pass' : conv >= 50 ? 'warn' : isBank ? 'neutral' : 'fail', 'Cash conversion ' + conv.toFixed(0) + '%');
+      const convTip = isBank
+        ? 'Operating Cash Flow ÷ Net Income (' + conv.toFixed(0) + '%). For banks and lenders, operating cash flow naturally swings with loan volume—shown neutrally as it is not a red flag.'
+        : 'Operating Cash Flow ÷ Net Income (' + conv.toFixed(0) + '%). Measures how much reported profit turned into real cash; 85%+ is generally healthy for non-financial companies.';
+      addPill(conv >= 85 ? 'pass' : conv >= 50 ? 'warn' : isBank ? 'neutral' : 'fail', 'Cash conversion ' + conv.toFixed(0) + '%', convTip);
     }
 
     if (Number.isFinite(divLatest) && divLatest > 0) {
       const base = isBank ? niLatest : (Number.isFinite(fcfLatest) ? fcfLatest : val('Operating cash flow', latest));
+      const baseName = isBank ? 'net income' : (Number.isFinite(fcfLatest) ? 'free cash flow' : 'operating cash flow');
       if (Number.isFinite(base)) {
         const covered = base >= divLatest;
-        addPill(covered ? 'pass' : 'fail', covered ? 'Dividend covered (' + ((divLatest / base) * 100).toFixed(0) + '%)' : 'Dividend exceeds ' + (isBank ? 'net income' : 'cash flow'));
+        const pctPaid = base > 0 ? ((divLatest / base) * 100).toFixed(0) : null;
+        addPill(
+          covered ? 'pass' : 'fail',
+          covered ? 'Dividend covered (' + pctPaid + '%)' : 'Dividend exceeds ' + (isBank ? 'net income' : 'cash flow'),
+          covered
+            ? 'Payout ratio: ' + pctPaid + '% of ' + baseName + ' goes to dividends, leaving ' + Math.max(0, 100 - Number(pctPaid)) + '% retained for growth and safety. Lower is safer (under 75% is generally healthy).'
+            : 'Annual dividends paid exceed latest ' + baseName + '. Payouts above 100% cannot be sustained indefinitely without borrowing or cutting the dividend.'
+        );
       }
     }
 
@@ -596,11 +635,11 @@ function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, i
     const buys = insiderList.flatMap(f => f.transactions || []).filter(t => t.code === 'P');
     const sales = insiderList.flatMap(f => f.transactions || []).filter(t => t.code === 'S');
     if (governance?.is_foreign_issuer) {
-      addPill('neutral', 'Foreign ADR (20-F / 6-K)');
+      addPill('neutral', 'Foreign ADR (20-F / 6-K)', 'Foreign Private Issuers are exempt from U.S. SEC Form 4 insider filings and DEF 14A proxies. Leadership bios and governance live in Form 20-F (Item 6) and 6-K filings.');
     } else if (buys.length > 0) {
-      addPill('pass', 'Insider buying (' + buys.length + ' open-mkt)');
+      addPill('pass', 'Insider buying (' + buys.length + ' open-mkt)', 'Executives or directors bought shares on the open market (SEC Form 4 code P) in recent filings—often a sign of management conviction.');
     } else if (sales.length > 0) {
-      addPill('warn', 'Insider sales only (' + sales.length + ')');
+      addPill('warn', 'Insider sales only (' + sales.length + ')', 'Recent open-market Form 4 activity shows only sales (code S). Sales can be routine diversification or scheduled 10b5-1 plans, so check the Governance tab for context.');
     }
 
     if (pills.length) {
