@@ -21,13 +21,17 @@ if (quickSlot) {
   input.id = 'quickTicker';
   input.type = 'search';
   input.maxLength = 16;
-  input.placeholder = 'Deep Dive any ticker (e.g. SPCX)';
+  input.placeholder = 'Any ticker (e.g. SPCX)';
   input.setAttribute('aria-label', 'Enter any ticker symbol for Deep Dive');
+  const tipWrap = document.createElement('span');
+  tipWrap.className = 'tip-wrap';
+  tipWrap.setAttribute('data-tip', 'Open Deep Dive for any ticker symbol, even outside the current screen.');
+  tipWrap.append(input);
   const btn = document.createElement('button');
   btn.type = 'submit';
   btn.className = 'quick-dd-btn';
   btn.textContent = 'Deep Dive →';
-  form.append(input, btn);
+  form.append(tipWrap, btn);
   form.addEventListener('submit', e => {
     e.preventDefault();
     const sym = input.value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g, '');
