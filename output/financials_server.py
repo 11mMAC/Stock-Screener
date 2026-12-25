@@ -213,6 +213,8 @@ def governance_profile(ticker, insiders):
     proxy_filing = None
     fallback_proxy = None
     annual_filing = None
+    quarterly_filing = None
+    ipo_filing = None
     gov_8ks = []
     fallback_8ks = []
     recent_6ks = []
@@ -259,6 +261,24 @@ def governance_profile(ticker, insiders):
                 "title": a_title,
                 "description": a_desc,
             }
+        elif not quarterly_filing and form in ("10-Q", "10-Q/A"):
+            quarterly_filing = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "title": "Quarterly Report (Form 10-Q)",
+                "description": "Latest quarterly financial statements, management discussion, and recent governance updates.",
+            }
+        elif not ipo_filing and form in ("424B4", "S-1", "S-1/A", "F-1", "F-1/A"):
+            ipo_filing = {
+                "form": form,
+                "filed": filed,
+                "accession": accession,
+                "url": url,
+                "title": "IPO Prospectus / Registration (" + form + ")",
+                "description": "Full executive & board biographies, ownership structure, risk factors, and pre-IPO financial history.",
+            }
         elif form in ("8-K", "8-K/A") and filed:
             try:
                 is_recent = time.mktime(time.strptime(filed, "%Y-%m-%d")) >= cutoff
@@ -302,9 +322,12 @@ def governance_profile(ticker, insiders):
 
     proxy_filing = proxy_filing or fallback_proxy
     if is_foreign_issuer:
-        filings = [f for f in (annual_filing, proxy_filing) if f] + recent_6ks
+        filings = [f for f in (annual_filing, proxy_filing, ipo_filing) if f] + recent_6ks
     else:
-        filings = [f for f in (proxy_filing, annual_filing) if f] + (gov_8ks if gov_8ks else fallback_8ks[:2])
+        core_filings = [f for f in (proxy_filing, annual_filing) if f]
+        if not annual_filing:
+            core_filings.extend(f for f in (quarterly_filing, ipo_filing) if f)
+        filings = core_filings + (gov_8ks if gov_8ks else fallback_8ks[:2])
 
     people_map = {}
     for filing in insiders or []:
@@ -363,7 +386,7 @@ def governance_profile(ticker, insiders):
         "sic_description": data.get("sicDescription") or "",
         "is_foreign_issuer": is_foreign_issuer,
         "proxy": proxy_filing,
-        "annual_report": annual_filing,
+        "annual_report": annual_filing or quarterly_filing or ipo_filing,
         "governance_8k_count": len(gov_8ks),
         "recent_6k_count": recent_6k_count,
         "filings": filings,
@@ -515,6 +538,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != ORIGIN or not re.fullmatch(r"[A-Z0-9.-]{1,16}", ticker):
             return self.send_error(403)
         try:
+            quote_data = market_quote(ticker, int(time.time() // 900))
+        except Exception:
+            quote_data = {}
+        try:
             statement_data = statements(ticker)
             try:
                 insider_data = insider_activity(ticker)
@@ -532,10 +559,6 @@ class Handler(BaseHTTPRequestHandler):
                 governance_data = governance_profile(ticker, insider_data)
             except Exception:
                 governance_data = {}
-            try:
-                quote_data = market_quote(ticker, int(time.time() // 900))
-            except Exception:
-                quote_data = {}
             status, data = 200, {
                 "statements": statement_data,
                 "summary": summary_data,
@@ -543,9 +566,21 @@ class Handler(BaseHTTPRequestHandler):
                 "buybacks": buyback_data,
                 "governance": governance_data,
                 "quote": quote_data,
+                "sec_available": True,
             }
         except LookupError:
-            status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
+            if quote_data:
+                status, data = 200, {
+                    "statements": {},
+                    "summary": {},
+                    "insiders": [],
+                    "buybacks": {"reported": False},
+                    "governance": {"company_name": quote_data.get("name") or ticker},
+                    "quote": quote_data,
+                    "sec_available": False,
+                }
+            else:
+                status, data = 404, {"error": "Ticker unavailable in SEC company facts."}
         except (OSError, ValueError, KeyError):
             status, data = 503, {"error": "SEC data is temporarily unavailable."}
         body = json.dumps(data).encode()

@@ -10,6 +10,31 @@ import {
 
 const authHost = document.getElementById('clubAuth');
 const presetsHost = document.getElementById('clubPresets');
+const quickSlot = document.getElementById('quickDeepDiveSlot');
+
+if (quickSlot) {
+  const form = document.createElement('form');
+  form.className = 'quick-dd';
+  form.setAttribute('role', 'search');
+  form.setAttribute('aria-label', 'Open Deep Dive for any ticker symbol');
+  const input = document.createElement('input');
+  input.id = 'quickTicker';
+  input.type = 'search';
+  input.maxLength = 16;
+  input.placeholder = 'Deep Dive any ticker (e.g. SPCX)';
+  input.setAttribute('aria-label', 'Enter any ticker symbol for Deep Dive');
+  const btn = document.createElement('button');
+  btn.type = 'submit';
+  btn.className = 'quick-dd-btn';
+  btn.textContent = 'Deep Dive →';
+  form.append(input, btn);
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const sym = input.value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g, '');
+    if (sym) location.href = 'research.html?ticker=' + encodeURIComponent(sym);
+  });
+  quickSlot.append(form);
+}
 
 let latestState = null;
 
