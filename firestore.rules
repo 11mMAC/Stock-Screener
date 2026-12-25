@@ -1,0 +1,221 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Private 4-person investment club web app (Google Sign-In via Firebase Auth).
+    // Access is strictly limited to email-verified members whose lowercase email
+    // is present in the explicit allowlist mapping (memberEmailMap).
+    //
+    // Collection: watchlists
+    // Document ID: {memberId} (must match the caller's mapped memberId)
+    // Fields:
+    //   - memberId: string (required, immutable, must equal path {memberId} and caller's memberId)
+    //   - name: string (required, 1..40 chars) - member display name
+    //   - tickers: list (required, size <= 300) - watched stock ticker symbols
+    //     (Note: CEL cannot iterate arbitrary-length lists; enforce ^[A-Z0-9.-]{1,16}$ per item client-side)
+    //   - updatedAt: timestamp (required, must equal request.time / serverTimestamp())
+    //
+    // Collection: votes
+    // Document ID: {voteId} formatted strictly as "{ticker}__{memberId}" (e.g. "AGM__mike", "BRK.B__ben")
+    // Fields:
+    //   - ticker: string (required, immutable, matches ^[A-Z0-9.-]{1,16}$)
+    //   - memberId: string (required, immutable, must equal caller's memberId)
+    //   - name: string (required, 1..40 chars) - member display name
+    //   - stance: string (required, enum: 'Strong Buy', 'Buy', 'Watch', 'Pass')
+    //   - target: null | number (required key; null OR int/float > 0 and <= 10000000)
+    //   - updatedAt: timestamp (required, must equal request.time / serverTimestamp())
+    //
+    // Collection: comments
+    // Document ID: {commentId} (auto-generated or client-generated unique ID)
+    // Fields:
+    //   - ticker: string (required, matches ^[A-Z0-9.-]{1,16}$)
+    //   - authorId: string (required, must equal caller's memberId)
+    //   - authorName: string (required, 1..40 chars) - author display name
+    //   - kind: string (required, enum: 'bull', 'bear', 'note')
+    //   - text: string (required, 1..1000 chars) - thesis note or comment body
+    //   - createdAt: timestamp (required, must equal request.time / serverTimestamp())
+    //   (Comments are append-only / immutable; updates are denied, authors may delete their own.)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Explicit allowlist mapping lowercase verified Google emails to club member IDs.
+    // Authority is derived solely from verified Firebase Auth tokens against this map.
+    function memberEmailMap() {
+      return {
+        'macugino@gmail.com': 'mike',
+        'ben.m.cofer@gmail.com': 'ben',
+        'richmondmatts@gmail.com': 'matt',
+        'jcugino57@gmail.com': 'joe'
+      };
+    }
+
+    // Check that the caller is authenticated with a verified email address
+    function isAuthenticated() {
+      return request.auth != null &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string;
+    }
+
+    // Return the caller's lowercase email (only call after isAuthenticated())
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Check that the caller is an allowlisted, email-verified club member
+    function isClubMember() {
+      return isAuthenticated() &&
+             normalizedEmail() in memberEmailMap();
+    }
+
+    // Return the caller's mapped memberId (only call after isClubMember())
+    function callerMemberId() {
+      return memberEmailMap()[normalizedEmail()];
+    }
+
+    // Check that the caller is the allowlisted member matching target memberId
+    function isMember(memberId) {
+      return isClubMember() &&
+             memberId is string &&
+             callerMemberId() == memberId;
+    }
+
+    // Verify document contains all required fields and zero extraneous fields
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) &&
+             data.keys().hasAll(fields);
+    }
+
+    // Verify immutable fields are unchanged during an update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length bounds
+    function validStringLength(value, minLen, maxLen) {
+      return value is string &&
+             value.size() >= minLen &&
+             value.size() <= maxLen;
+    }
+
+    // Validate ticker format (uppercase letters, digits, dots, hyphens; 1..16 chars)
+    function isValidTicker(ticker) {
+      return ticker is string &&
+             ticker.size() >= 1 &&
+             ticker.size() <= 16 &&
+             ticker.matches('^[A-Z0-9.-]{1,16}$');
+    }
+
+    // Validate price target (explicit null OR finite number in (0, 10000000])
+    function isValidTarget(target) {
+      return target == null ||
+             ((target is int || target is float) &&
+              target > 0 &&
+              target <= 10000000);
+    }
+
+    // Validate server-assigned timestamp (must match request.time)
+    function isServerTimestamp(ts) {
+      return ts is timestamp && ts == request.time;
+    }
+
+    // Validate list type and max element count
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidWatchlist(data, memberId) {
+      return hasExactFields(data, ['memberId', 'name', 'tickers', 'updatedAt']) &&
+             data.memberId is string &&
+             data.memberId == memberId &&
+             data.memberId == callerMemberId() &&
+             validStringLength(data.name, 1, 40) &&
+             isValidList(data.tickers, 300) &&
+             isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidVote(data, voteId) {
+      return hasExactFields(data, ['ticker', 'memberId', 'name', 'stance', 'target', 'updatedAt']) &&
+             isValidTicker(data.ticker) &&
+             data.memberId is string &&
+             data.memberId == callerMemberId() &&
+             voteId == data.ticker + '__' + data.memberId &&
+             validStringLength(data.name, 1, 40) &&
+             data.stance is string &&
+             data.stance in ['Strong Buy', 'Buy', 'Watch', 'Pass'] &&
+             isValidTarget(data.target) &&
+             isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidComment(data) {
+      return hasExactFields(data, ['ticker', 'authorId', 'authorName', 'kind', 'text', 'createdAt']) &&
+             isValidTicker(data.ticker) &&
+             data.authorId is string &&
+             data.authorId == callerMemberId() &&
+             validStringLength(data.authorName, 1, 40) &&
+             data.kind is string &&
+             data.kind in ['bull', 'bear', 'note'] &&
+             validStringLength(data.text, 1, 1000) &&
+             isServerTimestamp(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Member watchlists: readable by all club members; writable only by the owning member
+    match /watchlists/{memberId} {
+      allow read: if isClubMember();
+      allow create: if isMember(memberId) &&
+                       isValidWatchlist(request.resource.data, memberId);
+      allow update: if isMember(memberId) &&
+                       isMember(resource.data.memberId) &&
+                       isValidWatchlist(request.resource.data, memberId) &&
+                       areImmutableFieldsUnchanged(['memberId']);
+      allow delete: if false;
+    }
+
+    // Member stock votes: readable by all club members; created/updated/deleted only by the voting member
+    match /votes/{voteId} {
+      allow read: if isClubMember();
+      allow create: if isClubMember() &&
+                       isValidVote(request.resource.data, voteId);
+      allow update: if isClubMember() &&
+                       isMember(resource.data.memberId) &&
+                       isValidVote(request.resource.data, voteId) &&
+                       areImmutableFieldsUnchanged(['ticker', 'memberId']);
+      allow delete: if isMember(resource.data.memberId);
+    }
+
+    // Stock thesis comments: readable by all club members; append-only by author; deletable only by author
+    match /comments/{commentId} {
+      allow read: if isClubMember();
+      allow create: if isClubMember() &&
+                       isValidComment(request.resource.data);
+      allow update: if false;
+      allow delete: if isMember(resource.data.authorId);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

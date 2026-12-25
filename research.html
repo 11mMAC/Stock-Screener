@@ -78,25 +78,51 @@ li{padding:5px 0}
 .notes-btn{padding:10px 18px;font:700 .98rem system-ui,-apple-system,Segoe UI,sans-serif;background:var(--accent);color:#fff;border:0;border-radius:9px;cursor:pointer}
 .notes-btn:hover{background:var(--accent-dark)}
 .notes-prompts{margin:0 0 14px;padding-left:20px;color:var(--muted);font-size:.93rem}
+.club-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.club-btn{padding:8px 13px;font:650 .88rem system-ui,-apple-system,Segoe UI,sans-serif;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.club-btn:hover{background:#eaf5f3}
+.club-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.club-btn-primary:hover{background:var(--accent-dark)}
+.club-roll{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.club-member{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:13px;display:flex;flex-direction:column;gap:6px}
+.club-member.is-me{border:2px solid var(--accent)}
+.club-member-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.club-vote-box{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0;display:flex;flex-direction:column;gap:12px}
+.club-vote-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.club-target-input{width:110px;padding:7px 10px;font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.club-comment-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.club-comment{background:var(--wash);border:1px solid var(--line);border-radius:10px;padding:11px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.club-comment-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.club-comment-form select,.club-comment-form input{padding:9px 11px;font:inherit;font-size:.92rem;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.club-comment-form input{flex:1;min-width:200px}
+.club-del{background:none;border:0;color:var(--muted);font-size:.82rem;cursor:pointer;padding:2px 6px}
+.club-del:hover{color:#c73535;text-decoration:underline}
+.club-err{color:#c73535;font-size:.88rem;margin:8px 0 0}
 @media(max-width:1000px){.valuation-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:800px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}.valuation-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights,.valuation-strip{grid-template-columns:1fr}}
-</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><p><a id="backNotes" href="deep-dive.html">← Back to Notes</a></p><h1 id="title">Deep Dive</h1><p id="companyMeta" class="company-meta" hidden></p><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected watchlist company.</p><p id="status">Financial statements load only when you open this page for a watchlisted stock.</p><div id="valuation" class="valuation-strip" hidden></div><div id="qualityChecks" class="checks" hidden></div><div id="insights" class="insights" hidden></div><div id="safety" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div id="thesisCard" class="card"><h2>Thesis &amp; Notes</h2><ul class="notes-prompts"><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul><div class="notes-grid"><div class="notes-field"><label for="ddThesis">Investment thesis</label><textarea id="ddThesis" rows="4" placeholder="Why might you buy this company? What could invalidate the thesis?"></textarea></div><div class="notes-field"><label for="ddBuy">Buy conditions</label><textarea id="ddBuy" rows="2" placeholder="What price, valuation, or catalyst would justify entry?"></textarea></div><div class="notes-field"><label for="ddSell">Sell conditions</label><textarea id="ddSell" rows="2" placeholder="What would trigger an exit?"></textarea></div></div><div class="notes-actions"><button id="ddSaveNotes" type="button" class="notes-btn">Save notes</button><span id="ddNotesStatus" class="gov-role">Synced with your Notes page</span></div></div></main><script>
-const ticker = new URLSearchParams(location.search).get('ticker');
+@media(max-width:800px){.insights,.club-roll{grid-template-columns:repeat(2,minmax(0,1fr))}.valuation-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights,.valuation-strip,.club-roll{grid-template-columns:1fr}}
+</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><div class="topbar"><div class="club-bar-actions"><a id="backNotes" href="deep-dive.html">← Back to Notes</a><span style="color:var(--muted)">·</span><a href="index.html">Screener</a></div><div class="club-bar-actions"><button id="shareLinkBtn" type="button" class="club-btn">Copy Share Link</button><span id="ddClubAuth"></span></div></div><h1 id="title">Deep Dive</h1><p id="companyMeta" class="company-meta" hidden></p><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected company.</p><p id="status">Loading financial reports…</p><div id="valuation" class="valuation-strip" hidden></div><div id="qualityChecks" class="checks" hidden></div><div id="insights" class="insights" hidden></div><div id="safety" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div id="clubConsensus" class="card" hidden></div><div id="thesisCard" class="card"><h2>Personal Thesis &amp; Notes</h2><ul class="notes-prompts"><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul><div class="notes-grid"><div class="notes-field"><label for="ddThesis">Investment thesis</label><textarea id="ddThesis" rows="4" placeholder="Why might you buy this company? What could invalidate the thesis?"></textarea></div><div class="notes-field"><label for="ddBuy">Buy conditions</label><textarea id="ddBuy" rows="2" placeholder="What price, valuation, or catalyst would justify entry?"></textarea></div><div class="notes-field"><label for="ddSell">Sell conditions</label><textarea id="ddSell" rows="2" placeholder="What would trigger an exit?"></textarea></div></div><div class="notes-actions"><button id="ddSaveNotes" type="button" class="notes-btn">Save notes</button><span id="ddNotesStatus" class="gov-role">Private to your browser · synced with your Notes page</span></div></div></main><script>
+const ticker = (new URLSearchParams(location.search).get('ticker') || '').trim().toUpperCase();
 const message = document.getElementById('status');
+const shareBtn = document.getElementById('shareLinkBtn');
+if (shareBtn) {
+  shareBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      shareBtn.textContent = 'Copied link!';
+    } catch {
+      window.prompt('Copy this Deep Dive link:', location.href);
+    }
+    setTimeout(() => { shareBtn.textContent = 'Copy Share Link'; }, 1400);
+  });
+}
 async function loadFinancials() {
   if (!ticker) {
-    message.textContent = 'Open Deep Dive from a company’s Notes page.';
+    message.textContent = 'Open Deep Dive from the Screener or a company’s Notes page.';
     return;
   }
   document.getElementById('title').textContent = 'Deep Dive · ' + ticker;
   document.getElementById('backNotes').href = 'deep-dive.html?ticker=' + encodeURIComponent(ticker);
   document.getElementById('summary').textContent = 'Annual SEC filing data for ' + ticker + ' in USD millions.';
-  let stars;
-  try { stars = JSON.parse(localStorage.getItem('ledgerStars')); } catch {}
-  if (!Array.isArray(stars) || !stars.includes(ticker)) {
-    message.textContent = 'Add this ticker to your Watchlist to request reports.';
-    return;
-  }
   const endpoint = document.querySelector('meta[name="financials-api"]').content;
   if (!endpoint) {
     message.textContent = 'Financial reports will appear here once the SEC backend is connected.';
@@ -1052,4 +1078,4 @@ function initNotes(t) {
 }
 initNotes(ticker);
 loadFinancials();
-</script></body></html>
+</script><script type="module" src="deep-dive-club.js"></script></body></html>
