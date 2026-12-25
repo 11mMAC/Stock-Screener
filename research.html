@@ -98,11 +98,22 @@ li{padding:5px 0}
 .club-del{background:none;border:0;color:var(--muted);font-size:.82rem;cursor:pointer;padding:2px 6px}
 .club-del:hover{color:#c73535;text-decoration:underline}
 .club-err{color:#c73535;font-size:.88rem;margin:8px 0 0}
+.dd-jump{display:inline-flex;align-items:center;gap:6px}
+.dd-jump input{width:140px;padding:7px 10px;font:650 .88rem system-ui,-apple-system,Segoe UI,sans-serif;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);text-transform:uppercase}
 @media(max-width:1000px){.valuation-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.insights,.club-roll{grid-template-columns:repeat(2,minmax(0,1fr))}.valuation-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}}@media(max-width:700px){.insights,.valuation-strip,.club-roll{grid-template-columns:1fr}}
-</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><div class="topbar"><div class="club-bar-actions"><a id="backNotes" href="deep-dive.html">← Back to Notes</a><span style="color:var(--muted)">·</span><a href="index.html">Screener</a></div><div class="club-bar-actions"><button id="shareLinkBtn" type="button" class="club-btn">Copy Share Link</button><span id="ddClubAuth"></span></div></div><h1 id="title">Deep Dive</h1><p id="companyMeta" class="company-meta" hidden></p><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected company.</p><p id="status">Loading financial reports…</p><div id="valuation" class="valuation-strip" hidden></div><div id="qualityChecks" class="checks" hidden></div><div id="insights" class="insights" hidden></div><div id="safety" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div id="clubConsensus" class="card" hidden></div><div id="thesisCard" class="card"><h2>Personal Thesis &amp; Notes</h2><ul class="notes-prompts"><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul><div class="notes-grid"><div class="notes-field"><label for="ddThesis">Investment thesis</label><textarea id="ddThesis" rows="4" placeholder="Why might you buy this company? What could invalidate the thesis?"></textarea></div><div class="notes-field"><label for="ddBuy">Buy conditions</label><textarea id="ddBuy" rows="2" placeholder="What price, valuation, or catalyst would justify entry?"></textarea></div><div class="notes-field"><label for="ddSell">Sell conditions</label><textarea id="ddSell" rows="2" placeholder="What would trigger an exit?"></textarea></div></div><div class="notes-actions"><button id="ddSaveNotes" type="button" class="notes-btn">Save notes</button><span id="ddNotesStatus" class="gov-role">Private to your browser · synced with your Notes page</span></div></div></main><script>
+</style><meta name="financials-api" content="https://screener-financials.onrender.com/api/financials"></head><body><main><div class="topbar"><div class="club-bar-actions"><a id="backNotes" href="deep-dive.html">← Back to Notes</a><span style="color:var(--muted)">·</span><a href="index.html">Screener</a></div><div class="club-bar-actions"><form id="ddJumpForm" class="dd-jump" role="search" aria-label="Jump to any ticker"><input id="ddJumpInput" type="search" maxlength="16" placeholder="Ticker (e.g. SPCX)" aria-label="Ticker symbol"><button type="submit" class="club-btn">Go</button></form><button id="shareLinkBtn" type="button" class="club-btn">Copy Share Link</button><span id="ddClubAuth"></span></div></div><h1 id="title">Deep Dive</h1><p id="companyMeta" class="company-meta" hidden></p><div class="card"><h2>Research overview</h2><p id="summary">This is the research workspace for the selected company.</p><p id="status">Loading financial reports…</p><div id="valuation" class="valuation-strip" hidden></div><div id="qualityChecks" class="checks" hidden></div><div id="insights" class="insights" hidden></div><div id="safety" class="insights" hidden></div><div id="trend" class="trend" hidden></div><div id="financials" style="overflow-x:auto"></div></div><div id="governance" class="card" hidden></div><div id="clubConsensus" class="card" hidden></div><div id="thesisCard" class="card"><h2>Personal Thesis &amp; Notes</h2><ul class="notes-prompts"><li>What makes the company attractive?</li><li>What could invalidate the thesis?</li><li>What price and valuation would justify entry?</li><li>What would trigger an exit?</li></ul><div class="notes-grid"><div class="notes-field"><label for="ddThesis">Investment thesis</label><textarea id="ddThesis" rows="4" placeholder="Why might you buy this company? What could invalidate the thesis?"></textarea></div><div class="notes-field"><label for="ddBuy">Buy conditions</label><textarea id="ddBuy" rows="2" placeholder="What price, valuation, or catalyst would justify entry?"></textarea></div><div class="notes-field"><label for="ddSell">Sell conditions</label><textarea id="ddSell" rows="2" placeholder="What would trigger an exit?"></textarea></div></div><div class="notes-actions"><button id="ddSaveNotes" type="button" class="notes-btn">Save notes</button><span id="ddNotesStatus" class="gov-role">Private to your browser · synced with your Notes page</span></div></div></main><script>
 const ticker = (new URLSearchParams(location.search).get('ticker') || '').trim().toUpperCase();
 const message = document.getElementById('status');
+const jumpForm = document.getElementById('ddJumpForm');
+const jumpInput = document.getElementById('ddJumpInput');
+if (jumpForm && jumpInput) {
+  jumpForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const sym = jumpInput.value.trim().toUpperCase().replace(/[^A-Z0-9.-]/g, '');
+    if (sym) location.href = 'research.html?ticker=' + encodeURIComponent(sym);
+  });
+}
 const shareBtn = document.getElementById('shareLinkBtn');
 if (shareBtn) {
   shareBtn.addEventListener('click', async () => {
@@ -134,42 +145,52 @@ async function loadFinancials() {
     url.searchParams.set('ticker', ticker);
     const response = await fetch(url);
     if (!response.ok) throw new Error('Financials unavailable');
-    const {statements, insiders = [], buybacks = {}, governance = {}, quote = {}} = await response.json();
+    const {statements = {}, insiders = [], buybacks = {}, governance = {}, quote = {}, sec_available = true} = await response.json();
     const ANNUAL_FORMS = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'];
+    const QUARTERLY_FORMS = ['10-Q', '10-Q/A'];
     const metaEl = document.getElementById('companyMeta');
     const metaParts = [governance?.company_name, quote?.exchange, quote?.sector, quote?.industry].filter(Boolean);
     if (metaParts.length && metaEl) {
       metaEl.textContent = metaParts.join(' · ');
       metaEl.hidden = false;
     }
+    const probeTags = ['Assets', 'Liabilities', 'StockholdersEquity', 'EquityAttributableToOwnersOfParent', 'Equity', 'NetIncomeLoss', 'ProfitLoss', 'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax'];
+    const hasForms = forms => probeTags.some(tag => Object.values(statements?.[tag]?.units || {}).some(arr => (arr || []).some(f => forms.includes(f.form))));
+    const quarterlyMode = !hasForms(ANNUAL_FORMS) && hasForms(QUARTERLY_FORMS);
+    const activeForms = quarterlyMode ? QUARTERLY_FORMS : ANNUAL_FORMS;
+    const minDays = quarterlyMode ? 75 : 340;
+    const maxDays = quarterlyMode ? 105 : 385;
     const detectCurrency = stmts => {
-      const probeTags = ['Assets', 'Liabilities', 'StockholdersEquity', 'EquityAttributableToOwnersOfParent', 'Equity', 'NetIncomeLoss', 'ProfitLoss'];
       for (const tag of probeTags) {
         const units = stmts?.[tag]?.units;
         if (!units) continue;
-        if ((units.USD || []).some(f => ANNUAL_FORMS.includes(f.form))) return 'USD';
+        if ((units.USD || []).some(f => activeForms.includes(f.form))) return 'USD';
       }
       for (const tag of probeTags) {
         const units = stmts?.[tag]?.units;
         if (!units) continue;
         for (const [unit, arr] of Object.entries(units)) {
           if (unit === 'shares' || unit === 'pure' || unit.includes('/')) continue;
-          if ((arr || []).some(f => ANNUAL_FORMS.includes(f.form))) return unit;
+          if ((arr || []).some(f => activeForms.includes(f.form))) return unit;
         }
       }
       return 'USD';
     };
     const currency = detectCurrency(statements);
-    document.getElementById('summary').textContent = 'Annual SEC filing data for ' + ticker + ' in ' + currency + ' millions.';
+    document.getElementById('summary').textContent = !sec_available
+      ? 'Live market quote for ' + ticker + ' (SEC Company Facts are not filed for ETFs or unlisted tickers).'
+      : quarterlyMode
+        ? 'Quarterly SEC filing data (10-Q — no annual 10-K filed yet) for ' + ticker + ' in ' + currency + ' millions.'
+        : 'Annual SEC filing data for ' + ticker + ' in ' + currency + ' millions.';
     const collectSeries = (tags, unit, isDuration, sumClasses = false) => {
       const values = new Map();
       for (const tag of tags) {
         const byEnd = new Map();
         for (const fact of statements?.[tag]?.units?.[unit] ?? []) {
-          if (!ANNUAL_FORMS.includes(fact.form) || !fact.end || !Number.isFinite(fact.val)) continue;
+          if (!activeForms.includes(fact.form) || !fact.end || !Number.isFinite(fact.val)) continue;
           if (isDuration) {
             const duration = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
-            if (!(duration >= 340 && duration <= 385)) continue;
+            if (!(duration >= minDays && duration <= maxDays)) continue;
           } else if (fact.start) {
             continue;
           }
@@ -337,15 +358,19 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    const insightsMeta = renderInsights(allRows, statements, currency, ANNUAL_FORMS);
+    const insightsMeta = renderInsights(allRows, statements, currency, activeForms, minDays, maxDays, quarterlyMode);
     try { renderEnhancements(ticker, allRows, extraMaps, insightsMeta, quote, buybacks, insiders, governance, currency); } catch {}
-    try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {}
-    message.textContent = 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
+    if (sec_available) { try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {} }
+    message.textContent = !sec_available
+      ? 'Showing live market quote. SEC financial statements are unavailable for this ticker.'
+      : quarterlyMode
+        ? 'Showing latest quarterly (10-Q) SEC Company Facts because no annual 10-K has been filed yet.'
+        : 'Selected line items from SEC Company Facts. A dash indicates a missing value.';
   } catch {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A']) {
+function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'], minDays = 340, maxDays = 385, quarterlyMode = false) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
@@ -360,7 +385,7 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
       if (fact.end !== latest || !annualForms.includes(fact.form) || !Number.isFinite(fact.val)) return false;
       if (!duration) return !fact.start;
       const days = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000;
-      return days >= 340 && days <= 385;
+      return days >= minDays && days <= maxDays;
     });
   const latestAnnualFacts = (tag, unit, duration) => {
     const facts = annualFacts(tag, unit, duration);
