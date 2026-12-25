@@ -441,7 +441,26 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     : null;
   const dividendsAbs = rawPayments != null ? Math.abs(rawPayments) : quoteDivAbs;
   const dividendsFromQuote = rawPayments == null && quoteDivAbs != null;
-  const dividends = fmt(dividendsAbs);
+  const perShareUnit = currency + '/shares';
+  const rawDivPerShare = annualFact('CommonStockDividendsPerShareCashPaid', perShareUnit, true)
+    ?? annualFact('CommonStockDividendsPerShareDeclared', perShareUnit, true)
+    ?? annualFact('DividendsRecognisedAsDistributionsToOwnersPerShare', perShareUnit, true)
+    ?? (dividendsAbs != null && shares > 0 ? dividendsAbs / shares : null);
+  const curSym = {USD: '$', EUR: '€', GBP: '£', JPY: '¥'}[currency] || (currency + ' ');
+  const divTotalText = dividendsAbs != null ? fmt(dividendsAbs) + 'M' : null;
+  const divPerShareText = Number.isFinite(rawDivPerShare) && rawDivPerShare > 0
+    ? curSym + rawDivPerShare.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '/sh'
+    : null;
+  const dividends = divTotalText && divPerShareText
+    ? divTotalText + ' · ' + divPerShareText
+    : (divTotalText || divPerShareText || '—');
+  const dividendsSub = divTotalText && divPerShareText
+    ? currency + (dividendsFromQuote ? ' total (TTM) · per share' : ' total · per share')
+    : divTotalText
+      ? currency + (dividendsFromQuote ? ' millions (TTM)' : ' millions')
+      : divPerShareText
+        ? currency + ' per share'
+        : 'SEC data unavailable';
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
@@ -450,7 +469,7 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
     ['Book value per share',bookValue,bookValue === '—' ? 'SEC data unavailable' : currency + ' per share'],
-    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : currency + (dividendsFromQuote ? ' millions (TTM)' : ' millions')]
+    ['Annual dividends paid',dividends,dividendsSub]
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
