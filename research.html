@@ -230,7 +230,7 @@ async function loadFinancials() {
         {label: 'CapEx', tags: ['PaymentsToAcquirePropertyPlantAndEquipment', 'CapitalExpendituresIncurredButNotYetPaid', 'PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities', 'PaymentsToAcquireProductiveAssets'], abs: true},
         {label: 'Investing cash flow', tags: ['NetCashProvidedByUsedInInvestingActivities', 'CashFlowsFromUsedInInvestingActivities'], core: true},
         {label: 'Financing cash flow', tags: ['NetCashProvidedByUsedInFinancingActivities', 'CashFlowsFromUsedInFinancingActivities'], core: true},
-        {label: 'Dividends paid', tags: ['PaymentsOfDividends', 'PaymentsOfOrdinaryDividends', 'PaymentsOfDividendsCommonStock', 'DividendsCommonStockCash', 'DividendsPaid', 'DividendsPaidClassifiedAsFinancingActivities', 'DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities'], abs: true},
+        {label: 'Dividends paid', tags: ['PaymentsOfDividends', 'PaymentsOfOrdinaryDividends', 'PaymentsOfDividendsCommonStock', 'DividendsCommonStockCash', 'DividendsCommonStock', 'Dividends', 'DividendsPaid', 'DividendsPaidClassifiedAsFinancingActivities', 'DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities'], abs: true},
       ],
     };
     const sharesMap = collectSeries(['CommonStockSharesOutstanding', 'NumberOfSharesIssued', 'NumberOfSharesOutstanding'], 'shares', false, true);
@@ -262,8 +262,22 @@ async function loadFinancials() {
         if (spec.core || values.size > 0) rows.push([spec.label, values, spec.kind || 'millions']);
       }
       if (name === 'Balance sheet') {
-        if (sharesMap.size > 0) rows.push(['Shares outstanding (M)', sharesMap, 'sharesM']);
+        const assetsMap = rows.find(([l]) => l === 'Total assets')?.[1];
+        const liabMap = rows.find(([l]) => l === 'Total liabilities')?.[1];
         const eqMap = rows.find(([l]) => l === 'Equity')?.[1];
+        if (assetsMap && liabMap && eqMap) {
+          const totalEqMap = collectSeries(['StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'], currency, false, false);
+          for (const [end, assetFact] of assetsMap) {
+            if (!liabMap.has(end)) {
+              const eqVal = totalEqMap.get(end)?.val ?? eqMap.get(end)?.val;
+              if (Number.isFinite(eqVal)) {
+                const derived = assetFact.val - eqVal;
+                if (derived >= 0) liabMap.set(end, {val: derived, filed: assetFact.filed, end});
+              }
+            }
+          }
+        }
+        if (sharesMap.size > 0) rows.push(['Shares outstanding (M)', sharesMap, 'sharesM']);
         const bvpsMap = new Map();
         if (eqMap) {
           for (const [end, eqFact] of eqMap) {
@@ -358,7 +372,7 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    const insightsMeta = renderInsights(allRows, statements, currency, activeForms, minDays, maxDays, quarterlyMode);
+    const insightsMeta = renderInsights(allRows, statements, currency, activeForms, minDays, maxDays, quarterlyMode, quote);
     try { renderEnhancements(ticker, allRows, extraMaps, insightsMeta, quote, buybacks, insiders, governance, currency); } catch {}
     if (sec_available) { try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {} }
     message.textContent = !sec_available
@@ -370,7 +384,7 @@ async function loadFinancials() {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'], minDays = 340, maxDays = 385, quarterlyMode = false) {
+function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'], minDays = 340, maxDays = 385, quarterlyMode = false, quote = {}) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
   const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
@@ -417,10 +431,17 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     ?? annualFact('PaymentsOfOrdinaryDividends', currency, true)
     ?? annualFact('PaymentsOfDividendsCommonStock', currency, true)
     ?? annualFact('DividendsCommonStockCash', currency, true)
+    ?? annualFact('DividendsCommonStock', currency, true)
+    ?? annualFact('Dividends', currency, true)
     ?? annualFact('DividendsPaid', currency, true)
     ?? annualFact('DividendsPaidClassifiedAsFinancingActivities', currency, true)
     ?? annualFact('DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities', currency, true);
-  const dividends = fmt(rawPayments != null ? Math.abs(rawPayments) : null);
+  const quoteDivAbs = (quote?.currency || 'USD') === currency && Number.isFinite(quote?.dividends_paid_ttm) && quote.dividends_paid_ttm !== 0
+    ? Math.abs(quote.dividends_paid_ttm)
+    : null;
+  const dividendsAbs = rawPayments != null ? Math.abs(rawPayments) : quoteDivAbs;
+  const dividendsFromQuote = rawPayments == null && quoteDivAbs != null;
+  const dividends = fmt(dividendsAbs);
   const cards = [
     ['Net income',fmt(val('Net income',latest)),pct(val('Net income',latest),val('Net income',prior))+' YoY'],
     ['Equity',fmt(val('Equity',latest)),pct(val('Equity',latest),val('Equity',prior))+' YoY'],
@@ -429,7 +450,7 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     ['Debt / equity',multiple(val('Total liabilities',latest),val('Equity',latest)),'key ratio'],
     ['Cash conversion',ratio(val('Operating cash flow',latest),val('Net income',latest)),'cash flow / net income'],
     ['Book value per share',bookValue,bookValue === '—' ? 'SEC data unavailable' : currency + ' per share'],
-    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : currency + ' millions']
+    ['Annual dividends paid',dividends,dividends === '—' ? 'SEC data unavailable' : currency + (dividendsFromQuote ? ' millions (TTM)' : ' millions')]
   ];
   insights.innerHTML = '<h2 style="grid-column:1/-1;margin:0">What changed? <span style="font-size:.9rem;color:var(--muted);font-weight:500">Latest year vs. prior year</span></h2>' + cards.map(([a,b,d]) => '<div class="insight"><small>'+a+'</small><strong>'+b+'</strong><small>'+d+'</small></div>').join('');
   insights.hidden = false;
@@ -441,7 +462,7 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     prior,
     shares,
     bookValueNum: Number.isFinite(commonEquity) && shares > 0 ? commonEquity / shares : null,
-    dividendsAbs: rawPayments != null ? Math.abs(rawPayments) : null,
+    dividendsAbs,
   };
   if (!vals.length) return meta;
   const max=Math.max(...vals), min=Math.min(0,...vals), range=max-min||1, W=900,H=180,pad=24;
@@ -492,11 +513,20 @@ function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, i
     const pe = Number.isFinite(quote.pe_ttm) && quote.pe_ttm > 0 ? quote.pe_ttm.toFixed(1) + 'x' : '—';
     const pb = Number.isFinite(quote.pb) && quote.pb > 0 ? quote.pb.toFixed(2) + 'x' : '—';
     const latestFcfSec = extraMaps?.fcf?.get(latest)?.val;
-    const fcfForRatio = Number.isFinite(quote.free_cash_flow_ttm) && quote.free_cash_flow_ttm > 0
+    const rawFcf = Number.isFinite(quote.free_cash_flow_ttm)
       ? quote.free_cash_flow_ttm
-      : (qCur === currency && Number.isFinite(latestFcfSec) && latestFcfSec > 0 ? latestFcfSec : null);
-    const pfcf = mktCap && fcfForRatio ? (mktCap / fcfForRatio).toFixed(1) + 'x' : (isBank ? 'N/A' : '—');
-    const pfcfSub = mktCap && fcfForRatio ? 'Price / Free Cash Flow' : (isBank ? 'Banks omit CapEx/FCF' : 'FCF unavailable');
+      : (qCur === currency && Number.isFinite(latestFcfSec) ? latestFcfSec : null);
+    let pfcf = isBank ? 'N/A' : '—';
+    let pfcfSub = isBank ? 'Banks omit CapEx/FCF' : 'FCF unavailable';
+    let pfcfTone = '';
+    if (mktCap && rawFcf != null && rawFcf > 0) {
+      pfcf = (mktCap / rawFcf).toFixed(1) + 'x';
+      pfcfSub = 'Price / Free Cash Flow';
+    } else if (rawFcf != null && rawFcf <= 0 && !isBank) {
+      pfcf = 'Negative';
+      pfcfSub = 'FCF ' + fmtCompact(rawFcf, qCur);
+      pfcfTone = 'gov-bad';
+    }
 
     const divYield = Number.isFinite(quote.dividend_yield) && quote.dividend_yield >= 0 ? quote.dividend_yield : null;
     const bbVal = buybacks?.reported && Number.isFinite(buybacks.value) && buybacks.value > 0 ? buybacks.value : null;
@@ -528,7 +558,7 @@ function renderEnhancements(ticker, allRows, extraMaps, meta, quote, buybacks, i
       mkCard('Price (' + qCur + ')', priceText, mktCap ? 'Mkt cap ' + fmtCompact(mktCap, qCur) : (quote.exchange || 'Live quote')),
       mkCard('P / E (TTM)', pe, pe === '—' ? 'Negative or unavailable' : 'Price / Earnings'),
       mkCard('P / B', pb, pb === '—' ? 'Unavailable' : 'Price / Book'),
-      mkCard('P / FCF', pfcf, pfcfSub),
+      mkCard('P / FCF', pfcf, pfcfSub, pfcfTone),
       mkCard('Shareholder yield', syMain, sySub, (divYield || 0) + (buybackYield || 0) >= 4 ? 'gov-good' : ''),
     );
     valHost.hidden = false;
