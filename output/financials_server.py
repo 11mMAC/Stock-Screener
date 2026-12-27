@@ -79,6 +79,13 @@ def parse_form4_xml(cik, accession, primary_document, day):
     xml_url = edgar_doc_url(cik, accession, raw_doc)
     xml_body = sec_text(xml_url, day)
     root = ET.fromstring(xml_body)
+    issuer_cik_raw = _xml_text(root, "issuer/issuerCik")
+    if issuer_cik_raw:
+        try:
+            if int(issuer_cik_raw) != int(cik):
+                return {"skip_non_issuer": True}
+        except ValueError:
+            pass
     owner = root.find("reportingOwner")
     raw_name = _xml_text(owner, "reportingOwnerId/rptOwnerName")
     owner_cik = _xml_text(owner, "reportingOwnerId/rptOwnerCik")
@@ -159,6 +166,8 @@ def insider_activity(ticker):
     cutoff = time.time() - 365 * 86400
     out = []
     parsed_count = 0
+    fetched_count = 0
+    skipped_count = 0
     deadline = time.time() + 10.0
     for i, form in enumerate(recent.get("form", [])):
         if form not in ("3", "4", "5", "4/A"):
@@ -177,15 +186,21 @@ def insider_activity(ticker):
             "url": edgar_doc_url(cik, accession, primary_document),
             "transactions": [],
         }
-        if form in ("4", "4/A") and parsed_count < 15 and time.time() < deadline:
+        if form in ("4", "4/A") and parsed_count < 15 and fetched_count < 35 and time.time() < deadline:
+            fetched_count += 1
             try:
                 parsed = parse_form4_xml(cik, accession, primary_document, day)
+                if parsed and parsed.get("skip_non_issuer"):
+                    skipped_count += 1
+                    continue
                 if parsed:
                     item["reporting_owner"] = parsed["owner_name"] or None
                     item.update(parsed)
                     parsed_count += 1
             except Exception:
                 pass
+        elif skipped_count > 0:
+            break
         out.append(item)
         if len(out) >= 100:
             break
