@@ -329,13 +329,34 @@ async function loadFinancials() {
         }
       }
       allRows[name] = rows;
+    }
+    const coreLabels = new Set(['Total assets', 'Equity', 'Net income', 'Operating cash flow', 'Operating income', 'Revenue']);
+    const rawCoreDates = [...new Set(
+      Object.values(allRows).flat()
+        .filter(([label]) => coreLabels.has(label))
+        .flatMap(([, values]) => [...values.keys()])
+    )].sort().reverse();
+    const fallbackDates = [...new Set(
+      Object.values(allRows).flat().flatMap(([, values]) => [...values.keys()])
+    )].sort().reverse();
+    const sourceDates = rawCoreDates.length ? rawCoreDates : fallbackDates;
+    const fiscalDates = [];
+    for (const d of sourceDates) {
+      if (!quarterlyMode && fiscalDates.length) {
+        const gapDays = Math.abs(Date.parse(fiscalDates[fiscalDates.length - 1]) - Date.parse(d)) / 86400000;
+        if (gapDays < 300) continue;
+      }
+      fiscalDates.push(d);
+      if (fiscalDates.length >= 5) break;
+    }
+    for (const [name, rows] of Object.entries(allRows)) {
       const section = document.createElement('details');
       section.open = name === 'Balance sheet';
       const heading = document.createElement('summary');
       heading.textContent = name;
       section.append(heading);
       const table = document.createElement('table');
-      const dates = [...new Set(rows.flatMap(([, values]) => [...values.keys()]))].sort().reverse().slice(0, 5);
+      const dates = fiscalDates;
       const addRow = (label, values, header) => {
         const row = table.insertRow();
         for (const [index, value] of [label, ...values].entries()) {
@@ -379,7 +400,7 @@ async function loadFinancials() {
       section.append(table);
       output.append(section);
     }
-    const insightsMeta = renderInsights(allRows, statements, currency, activeForms, minDays, maxDays, quarterlyMode, quote);
+    const insightsMeta = renderInsights(allRows, statements, currency, activeForms, minDays, maxDays, quarterlyMode, quote, fiscalDates);
     try { renderEnhancements(ticker, allRows, extraMaps, insightsMeta, quote, buybacks, insiders, governance, currency); } catch {}
     if (sec_available) { try { renderGovernance(ticker, insiders, buybacks, governance, currency); } catch {} }
     message.textContent = !sec_available
@@ -391,10 +412,12 @@ async function loadFinancials() {
     message.textContent = 'Financial data is unavailable right now.';
   }
 }
-function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'], minDays = 340, maxDays = 385, quarterlyMode = false, quote = {}) {
+function renderInsights(allRows, statements, currency = 'USD', annualForms = ['10-K', '10-K/A', '20-F', '20-F/A', '40-F', '40-F/A'], minDays = 340, maxDays = 385, quarterlyMode = false, quote = {}, fiscalDates = null) {
   const find = label => Object.values(allRows).flat().find(([name]) => name === label)?.[1];
   const val = (label, date) => find(label)?.get(date)?.val;
-  const dates = [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
+  const dates = Array.isArray(fiscalDates) && fiscalDates.length
+    ? fiscalDates
+    : [...new Set(Object.values(allRows).flatMap(rows => rows.flatMap(([,m]) => [...m.keys()])) )].sort().reverse().slice(0,5);
   const latest = dates[0], prior = dates[1];
   const fmt = n => n == null ? '—' : (n/1e6).toLocaleString(undefined,{maximumFractionDigits:1});
   const pct = (a,b) => a == null || b == null || b === 0 ? '—' : ((a/b-1)*100).toFixed(1)+'%';
