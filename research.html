@@ -233,11 +233,18 @@ async function loadFinancials() {
         {label: 'Dividends paid', tags: ['PaymentsOfDividends', 'PaymentsOfOrdinaryDividends', 'PaymentsOfDividendsCommonStock', 'DividendsCommonStockCash', 'DividendsCommonStock', 'Dividends', 'DividendsPaid', 'DividendsPaidClassifiedAsFinancingActivities', 'DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities'], abs: true},
       ],
     };
-    const sharesMap = collectSeries(['CommonStockSharesOutstanding', 'NumberOfSharesIssued', 'NumberOfSharesOutstanding'], 'shares', false, true);
-    const weightedSharesMap = collectSeries(['WeightedAverageNumberOfSharesOutstandingBasic', 'WeightedAverageShares', 'AdjustedWeightedAverageShares'], 'shares', true, false);
-    for (const [end, fact] of weightedSharesMap) {
-      if (!sharesMap.has(end) || !(sharesMap.get(end).val > 0)) sharesMap.set(end, fact);
-    }
+    const pickBestShareSeries = () => {
+      const candidates = [
+        collectSeries(['CommonStockSharesOutstanding'], 'shares', false, true),
+        collectSeries(['EntityCommonStockSharesOutstanding'], 'shares', false, false),
+        collectSeries(['NumberOfSharesOutstanding'], 'shares', false, false),
+        collectSeries(['WeightedAverageNumberOfSharesOutstandingBasic'], 'shares', true, false),
+        collectSeries(['WeightedAverageShares'], 'shares', true, false),
+        collectSeries(['AdjustedWeightedAverageShares'], 'shares', true, false),
+      ];
+      return candidates.find(m => m.size >= 3) || candidates.sort((a, b) => b.size - a.size)[0] || new Map();
+    };
+    const sharesMap = pickBestShareSeries();
     const prefMap = collectSeries(['PreferredStockValue'], currency, false, true);
     const interestExpMap = collectSeries(['InterestExpense', 'InterestExpenseDebt', 'InterestExpenseNonoperating', 'FinanceCosts'], currency, true, false);
     const ltDebtNonCurrent = collectSeries(['LongTermDebtNoncurrent', 'NoncurrentPortionOfNoncurrentBorrowings'], currency, false, false);
@@ -415,7 +422,7 @@ function renderInsights(allRows, statements, currency = 'USD', annualForms = ['1
     return list[0]?.val || 0;
   };
   const shares = latestAnnualFacts('CommonStockSharesOutstanding', 'shares', false).reduce((total, fact) => total + fact.val, 0)
-    || latestAnnualFacts('NumberOfSharesIssued', 'shares', false).reduce((total, fact) => total + fact.val, 0)
+    || annualFact('EntityCommonStockSharesOutstanding', 'shares', false)
     || latestAnnualFacts('NumberOfSharesOutstanding', 'shares', false).reduce((total, fact) => total + fact.val, 0)
     || annualFact('WeightedAverageNumberOfSharesOutstandingBasic', 'shares', true)
     || annualFact('WeightedAverageShares', 'shares', true)
