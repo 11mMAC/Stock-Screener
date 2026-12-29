@@ -3,7 +3,7 @@ import {
   onClubChange,
   getStarredBy,
   summarizeConsensus,
-  clubSignIn,
+  mountGoogleSignInButton,
   clubSignOut,
   saveMyWatchlist,
 } from './club.js';
@@ -41,6 +41,7 @@ if (quickSlot) {
 }
 
 let latestState = null;
+let renderedAuthMode = null;
 
 function esc(v) {
   return String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
@@ -48,8 +49,11 @@ function esc(v) {
 
 function renderAuth(state) {
   if (!authHost) return;
-  authHost.textContent = '';
   if (!state.ready) return;
+  const mode = state.member ? 'in:' + state.member.id : 'out:' + (state.authError || '');
+  if (renderedAuthMode === mode) return;
+  renderedAuthMode = mode;
+  authHost.textContent = '';
   if (state.member) {
     const label = document.createElement('span');
     label.className = 'club-user';
@@ -60,12 +64,11 @@ function renderAuth(state) {
     btn.onclick = () => clubSignOut();
     authHost.append(label, btn);
   } else {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'Club Sign In';
-    btn.title = 'Sign in with Google for Mike, Ben, Matt, and Joe shared watchlists';
-    btn.onclick = () => clubSignIn();
-    authHost.append(btn);
+    const slot = document.createElement('span');
+    slot.style.display = 'inline-flex';
+    slot.style.alignItems = 'center';
+    authHost.append(slot);
+    mountGoogleSignInButton(slot, { fallbackText: 'Club Sign In', size: 'medium', text: 'signin_with', theme: 'outline' });
     if (state.authError) {
       const err = document.createElement('small');
       err.className = 'club-auth-err';

@@ -4,7 +4,7 @@ import {
   onClubChange,
   getStarredBy,
   summarizeConsensus,
-  clubSignIn,
+  mountGoogleSignInButton,
   clubSignOut,
   toggleMyStar,
   saveMyVote,
@@ -21,6 +21,8 @@ const cardHost = document.getElementById('clubConsensus');
 let latestComments = [];
 let unsubComments = null;
 let subscribedMemberId = null;
+let renderedAuthKey = null;
+let renderedCardSignedOutKey = null;
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -45,37 +47,47 @@ function pillClass(tone) {
 
 function renderAuthBar(state) {
   if (!authHost) return;
-  authHost.textContent = '';
   if (!state.ready) return;
+  const key = state.member ? 'in:' + state.member.id : 'out';
+  if (renderedAuthKey === key) return;
+  renderedAuthKey = key;
+  authHost.textContent = '';
   if (state.member) {
     authHost.append(
       el('span', { className: 'gov-pill', style: 'margin-right:8px', text: 'Club: ' + state.member.name }),
       el('button', { type: 'button', className: 'club-btn', text: 'Sign out', onClick: () => clubSignOut() })
     );
   } else {
-    authHost.append(
-      el('button', { type: 'button', className: 'club-btn club-btn-primary', text: 'Club Sign In (Google)', onClick: () => clubSignIn() })
-    );
+    const slot = el('span', { style: 'display:inline-flex;align-items:center' });
+    authHost.append(slot);
+    mountGoogleSignInButton(slot, { fallbackClass: 'club-btn club-btn-primary', fallbackText: 'Club Sign In (Google)', size: 'medium', text: 'signin_with', theme: 'outline' });
   }
 }
 
 function renderConsensusCard(state) {
   if (!cardHost || !ticker) return;
   cardHost.hidden = false;
-  cardHost.textContent = '';
 
   if (!state.member) {
+    const key = 'out:' + (state.authError || '');
+    if (renderedCardSignedOutKey === key) return;
+    renderedCardSignedOutKey = key;
+    cardHost.textContent = '';
+    const slot = el('div', { style: 'margin-top:8px' });
     cardHost.append(
       el('h2', { text: 'Group Consensus · ' + ticker }),
       el('p', {
         className: 'gov-sub',
         text: 'Private 4-person consensus board (Mike, Ben, Matt, Joe). Sign in with Google to view group watchlists, cast your Buy / Watch / Pass vote, and post Bull/Bear notes.',
       }),
-      el('button', { type: 'button', className: 'club-btn club-btn-primary', text: 'Sign in with Google', onClick: () => clubSignIn() }),
+      slot,
       state.authError ? el('p', { className: 'club-err', text: state.authError }) : null
     );
+    mountGoogleSignInButton(slot, { fallbackClass: 'club-btn club-btn-primary', fallbackText: 'Sign in with Google', size: 'large', text: 'signin_with', theme: 'outline' });
     return;
   }
+  renderedCardSignedOutKey = null;
+  cardHost.textContent = '';
 
   const me = state.member;
   const starredBy = getStarredBy(ticker);
