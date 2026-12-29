@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import {
   getFirestore,
   collection,
@@ -22,6 +22,8 @@ export const FIREBASE_CONFIG = {
   appId: '1:852429090694:web:593fe8d2eb2de474974607',
 };
 
+export const GOOGLE_CLIENT_ID = '852429090694-hqebg9e9gqrgqr1mnjt5rda8frnmdqtl.apps.googleusercontent.com';
+
 export const CLUB_MEMBERS = [
   { id: 'mike', name: 'Mike', email: 'macugino@gmail.com' },
   { id: 'ben',  name: 'Ben',  email: 'ben.m.cofer@gmail.com' },
@@ -36,6 +38,77 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: 'select_account' });
+
+let gisPromise = null;
+function loadGis() {
+  if (gisPromise) return gisPromise;
+  gisPromise = new Promise(resolve => {
+    const finish = () => {
+      const gsi = window.google?.accounts?.id;
+      if (!gsi) return resolve(null);
+      try {
+        gsi.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          ux_mode: 'popup',
+          callback: async response => {
+            if (!response?.credential) return;
+            state.authError = '';
+            emit();
+            try {
+              const cred = GoogleAuthProvider.credential(response.credential);
+              await signInWithCredential(auth, cred);
+            } catch (err) {
+              state.authError = err?.message || 'Google sign-in failed.';
+              emit();
+            }
+          },
+        });
+        resolve(gsi);
+      } catch {
+        resolve(null);
+      }
+    };
+    if (window.google?.accounts?.id) return finish();
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = finish;
+    script.onerror = () => resolve(null);
+    document.head.append(script);
+  });
+  return gisPromise;
+}
+
+export function mountGoogleSignInButton(container, options = {}) {
+  if (!container) return;
+  container.textContent = '';
+  const fallbackBtn = document.createElement('button');
+  fallbackBtn.type = 'button';
+  fallbackBtn.className = options.fallbackClass || '';
+  fallbackBtn.textContent = options.fallbackText || 'Club Sign In';
+  fallbackBtn.onclick = () => clubSignIn();
+  container.append(fallbackBtn);
+  loadGis().then(gsi => {
+    if (!gsi || !container.isConnected || state.member) return;
+    const host = document.createElement('div');
+    host.style.display = 'inline-block';
+    container.textContent = '';
+    container.append(host);
+    try {
+      gsi.renderButton(host, {
+        type: 'standard',
+        theme: options.theme || 'outline',
+        size: options.size || 'medium',
+        text: options.text || 'signin_with',
+        shape: 'rectangular',
+      });
+    } catch {
+      container.textContent = '';
+      container.append(fallbackBtn);
+    }
+  });
+}
 
 export function memberForEmail(email) {
   const clean = (email || '').trim().toLowerCase();
